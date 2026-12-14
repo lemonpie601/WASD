@@ -1,7 +1,7 @@
 import { StageProgress } from './types';
 
-const PROGRESS_KEY = 'wasd_tori_progress_v1';
-const NAME_KEY = 'wasd_tori_nickname_v1';
+const PROGRESS_KEY = 'wasd_soli_progress_v1';
+const NAME_KEY = 'wasd_soli_nickname_v1';
 
 export type ProgressMap = Record<string, StageProgress>;
 

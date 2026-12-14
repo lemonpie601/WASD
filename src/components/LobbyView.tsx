@@ -105,17 +105,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       {/* Notebook Hero Banner */}
       <div className="hero-header">
         <div className="hero-brand">
-          <div className="tori-logo-badge">
+          <div className="soli-logo-badge">
             <img
-              src="/assets/tori.png"
-              alt="토리"
-              style={{ width: 52, height: 56, objectFit: 'contain' }}
+              src="/assets/soli.png"
+              alt="솔이"
+              style={{ width: 50, height: 54, objectFit: 'contain' }}
             />
           </div>
           <div>
-            <h1 className="hero-title font-display">✏️ WASD : 토리의 모험 일기</h1>
+            <h1 className="hero-title font-display">✏️ WASD : 솔이의 산책 일기</h1>
             <p className="hero-sub">
-              2~4인이 W·A·S·D를 나눠 맡아 멈추지 않는 토리와 떠나는 8방향 힐링 협동 산책!
+              2~4인이 W·A·S·D를 나눠 맡아 멈추지 않는 솔이와 떠나는 8방향 힐링 협동 산책!
             </p>
           </div>
         </div>
@@ -166,7 +166,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   value={nickname}
                   maxLength={12}
                   disabled={netRole !== 'none'}
-                  placeholder="예: 토리대장"
+                  placeholder="예: 솔이"
                   onChange={(e) => onNicknameChange(e.target.value)}
                 />
               </div>
@@ -298,7 +298,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   lineHeight: 1.5,
                 }}
               >
-                <div style={{ fontWeight: 700, marginBottom: 4 }}>📒 토리 산책 수칙</div>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>📒 솔이 산책 수칙</div>
                 • 출발하면 <b>절대 멈출 수 없어요!</b> 방향 전환만 가능합니다.
                 <br />• 두 사람이 동시에 누르면 <b>8방향 대각선</b> 이동!
                 <br />• <b>길 밖 지형이나 장애물에 스치면 즉사!</b> 코인을 다 모아 골인하세요.

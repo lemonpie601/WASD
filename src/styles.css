@@ -77,7 +77,7 @@ input {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 12px 16px;
+  padding: 10px 14px;
 }
 
 .lobby-container {
@@ -85,7 +85,7 @@ input {
   max-width: 980px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 /* Hand-drawn sketchy paper header with washi tape */
@@ -94,8 +94,8 @@ input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 26px;
+  gap: 14px;
+  padding: 14px 22px;
   border-radius: 22px 16px 24px 18px / 16px 24px 18px 22px;
   background: var(--paper-card);
   border: 2.5px solid var(--ink);
@@ -135,9 +135,9 @@ input {
   gap: 16px;
 }
 
-.tori-logo-badge {
-  width: 68px;
-  height: 68px;
+.soli-logo-badge {
+  width: 64px;
+  height: 64px;
   border-radius: 24px 18px 22px 20px / 20px 24px 18px 22px;
   background: var(--paper-yellow);
   border: 2.5px solid var(--ink);
@@ -492,10 +492,11 @@ input {
   box-shadow: 2px 2px 0px var(--ink);
 }
 
-/* Gameplay View */
+/* Gameplay View — PC Widescreen Zero-Scroll Layout */
 .game-shell {
   width: 100%;
-  max-width: 1020px;
+  max-width: 1360px;
+  height: calc(100vh - 20px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -506,53 +507,107 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  border-radius: 16px 14px 18px 13px;
+  flex-wrap: nowrap;
+  padding: 6px 14px;
+  border-radius: 15px 13px 16px 12px;
   background: var(--paper-card);
   border: 2.5px solid var(--ink);
   box-shadow: 4px 4px 0px var(--shadow-paper);
+  flex-shrink: 0;
 }
 
 .hud-stage-info {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hud-stage-title {
+  font-size: 21px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-pill {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--paper-sky);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .world-pill {
-  padding: 3px 11px;
+  padding: 2px 10px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: #fffdf7;
   border: 2px solid var(--ink);
   box-shadow: 1.5px 1.5px 0px var(--ink);
+  white-space: nowrap;
 }
 
 .hud-stats {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-compact {
+  padding: 4px 9px;
+  font-size: 15px;
 }
 
 .stat-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 11px;
+  gap: 4px;
+  padding: 3px 10px;
   border-radius: 10px;
   background: var(--paper-soft);
   border: 2px solid var(--ink);
   color: var(--ink);
+  white-space: nowrap;
+}
+
+.game-main-row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.canvas-stage-wrap {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .canvas-frame {
   position: relative;
-  width: min(100%, calc((100vh - 205px) * 1.6));
-  margin: 0 auto;
+  width: min(100%, calc((100vh - 84px) * 1.6));
+  height: auto;
   aspect-ratio: 16 / 10;
   border-radius: 18px 15px 19px 16px;
   overflow: hidden;
@@ -567,31 +622,99 @@ input {
   display: block;
 }
 
-/* Bottom Live Co-op Key Dashboard */
-.hud-bottom {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 16px;
-  border-radius: 16px 18px 14px 17px;
+/* Right Sketchbook Sidebar */
+.game-sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 18px 15px 19px 16px;
   background: var(--paper-card);
   border: 2.5px solid var(--ink);
-  box-shadow: 4px 4px 0px var(--shadow-paper);
+  box-shadow: 5px 5px 0px var(--shadow-paper);
+  min-height: 0;
+  overflow-y: auto;
 }
 
-@media (max-width: 780px) {
-  .hud-bottom {
+.game-sidebar::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%) rotate(1.5deg);
+  width: 64px;
+  height: 15px;
+  background: var(--tape-butter);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.sidebar-my-key {
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--paper-yellow);
+  border: 2px dashed var(--ink);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.sidebar-players {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emote-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.sidebar-tips {
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: var(--paper-soft);
+  border: 1.5px dashed rgba(74, 59, 50, 0.35);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 960px) {
+  .game-shell {
+    height: auto;
+  }
+  .hud-top {
+    flex-wrap: wrap;
+  }
+  .game-main-row {
     grid-template-columns: 1fr;
-    justify-items: center;
+  }
+  .canvas-frame {
+    width: 100%;
+    height: auto;
   }
 }
 
 .live-wasd-pad {
   display: grid;
-  grid-template-columns: repeat(3, 54px);
+  grid-template-columns: repeat(3, 62px);
   grid-template-rows: repeat(2, 48px);
-  gap: 6px;
+  gap: 5px;
 }
 
 .live-key {
@@ -622,62 +745,50 @@ input {
 .live-key-owner {
   font-size: 11px;
   font-weight: 700;
-  max-width: 48px;
+  max-width: 56px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.players-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
 }
 
 .player-chip {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 11px;
-  border-radius: 13px;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 11px;
   background: var(--paper-soft);
   border: 2px solid var(--ink);
 }
 
 .emote-bubble {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 10px;
-  border-radius: 12px;
+  padding: 3px 9px;
+  border-radius: 11px;
   background: #fffdf7;
   color: var(--ink);
   border: 2px solid var(--ink);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
   white-space: nowrap;
   box-shadow: 2px 2px 0px var(--shadow-paper);
   z-index: 20;
 }
 
-.emote-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .emote-btn {
-  padding: 5px 10px;
-  border-radius: 11px;
+  padding: 5px 6px;
+  border-radius: 10px;
   background: var(--paper-yellow);
   color: var(--ink);
   border: 2px solid var(--ink);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  box-shadow: 2px 2px 0px var(--shadow-paper);
+  box-shadow: 1.5px 1.5px 0px var(--shadow-paper);
+  white-space: nowrap;
 }
 
 /* Overlays */

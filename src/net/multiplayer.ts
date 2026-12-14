@@ -8,7 +8,7 @@ import {
   ShuffleMode,
 } from '../game/types';
 
-const PEER_PREFIX = 'wasd-tori-coop-v1-';
+const PEER_PREFIX = 'wasd-soli-coop-v1-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function generateRoomCode(length = 5): string {
@@ -319,7 +319,7 @@ export function makePlayerSlot(
   const pal = PLAYER_PALETTE[index % PLAYER_PALETTE.length];
   return {
     id,
-    name: name.trim() || `${pal.label} 토리`,
+    name: name.trim() || `${pal.label} 다람이`,
     color: pal.color,
     accent: pal.accent,
     avatar: pal.avatar,

@@ -28,6 +28,8 @@ import {
   normalizeRoomCode,
 } from './net/multiplayer';
 
+const DEFAULT_LOCAL_NAMES = ['솔이', '개굴이', '나비', '여우'];
+
 function buildLocalPlayers(count: number, existing?: PlayerInfo[]): PlayerInfo[] {
   const list: PlayerInfo[] = [];
   for (let i = 0; i < count; i++) {
@@ -35,7 +37,7 @@ function buildLocalPlayers(count: number, existing?: PlayerInfo[]): PlayerInfo[]
     const prev = existing?.[i];
     list.push({
       id: `local-${i}`,
-      name: prev?.name || `${pal.label} 토리`,
+      name: prev?.name || DEFAULT_LOCAL_NAMES[i] || `${pal.label} 친구`,
       color: pal.color,
       accent: pal.accent,
       avatar: pal.avatar,
@@ -68,11 +70,11 @@ const QUICK_EMOTE_KEYS: Record<string, string> = {
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<'lobby' | 'game'>('lobby');
   const [mode, setMode] = useState<GameMode>('online');
-  const [nickname, setNickname] = useState<string>(() => loadNickname() || '토리대장');
+  const [nickname, setNickname] = useState<string>(() => loadNickname() || '솔이');
   const [localCount, setLocalCount] = useState<number>(2);
   const [players, setPlayers] = useState<PlayerInfo[]>(() =>
     distributeRandomKeys(
-      [makePlayerSlot(0, 'preview-host', loadNickname() || '토리대장', true)],
+      [makePlayerSlot(0, 'preview-host', loadNickname() || '솔이', true)],
       false
     )
   );
@@ -723,7 +725,7 @@ export const App: React.FC = () => {
     saveNickname(name);
     if (mode === 'online' && netRole === 'none') {
       setPlayers((prev) =>
-        prev.map((p, idx) => (idx === 0 ? { ...p, name: name || '토리대장' } : p))
+        prev.map((p, idx) => (idx === 0 ? { ...p, name: name || '솔이' } : p))
       );
     }
   };

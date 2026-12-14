@@ -1,5 +1,5 @@
 export type SpriteName =
-  | 'tori'
+  | 'soli'
   | 'tree_oak'
   | 'tree_pine'
   | 'tent'
@@ -11,7 +11,7 @@ export type SpriteName =
   | 'prop_space';
 
 const SPRITE_URLS: Record<SpriteName, string> = {
-  tori: '/assets/tori.png',
+  soli: '/assets/soli.png',
   tree_oak: '/assets/tree_oak.png',
   tree_pine: '/assets/tree_pine.png',
   tent: '/assets/tent.png',

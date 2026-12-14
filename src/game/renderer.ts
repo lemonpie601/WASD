@@ -87,10 +87,10 @@ export function renderGame(
   // 4. Scenic environmental props on '#' terrain (trees, tents, signposts, rocks, world landmarks)
   drawTerrainProps(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
 
-  // 5. Player dust trail & Tori squirrel character
+  // 5. Player dust trail & Soli squirrel character
   drawTrail(ctx, engine);
   if (engine.phase !== 'dead') {
-    drawTori(ctx, engine, players, t);
+    drawSoli(ctx, engine, players, t);
   }
 
   // 6. Dynamic obstacles (glowing cyan energy orbs, saws, firebars, lasers) drawn crisp above terrain
@@ -102,7 +102,7 @@ export function renderGame(
 
   ctx.restore(); // End world-space camera transform
 
-  // 8. Calm pinned paper minimap showing winding road, coins, goal, and Tori
+  // 8. Calm pinned paper minimap showing winding road, coins, goal, and Soli
   drawMinimap(ctx, engine, theme);
 
   // 9. Ready cue & stage tip notebook memo banners (steady, zero flashing)
@@ -987,7 +987,7 @@ function drawTrail(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   ctx.globalAlpha = 1;
 }
 
-function drawTori(
+function drawSoli(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
   players: PlayerInfo[],
@@ -995,12 +995,12 @@ function drawTori(
 ) {
   const { x, y, dirX, dirY } = engine;
   const r = PLAYER_VISUAL_RADIUS;
-  const toriImg = getSprite('tori');
+  const soliImg = getSprite('soli');
 
   ctx.save();
   ctx.translate(x, y);
 
-  // Subtle floating 4-way key indicator badges around Tori when active or ready
+  // Subtle floating 4-way key indicator badges around Soli when active or ready
   const keyOffsets: Record<DirKey, [number, number]> = {
     W: [0, -34],
     S: [0, 32],
@@ -1065,10 +1065,10 @@ function drawTori(
   ctx.rotate(tilt);
   if (engine.facingLeft) ctx.scale(-1, 1);
 
-  if (toriImg) {
+  if (soliImg) {
     const drawW = 42;
     const drawH = 48;
-    ctx.drawImage(toriImg, -drawW / 2, -drawH / 2 - 4, drawW, drawH);
+    ctx.drawImage(soliImg, -drawW / 2, -drawH / 2 - 4, drawW, drawH);
   } else {
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
@@ -1166,7 +1166,7 @@ function drawMinimap(
     (CANVAS_HEIGHT / TILE_SIZE) * scale
   );
 
-  // Steady Tori dot
+  // Steady Soli dot
   ctx.fillStyle = '#E05A5A';
   ctx.strokeStyle = '#FFFDF5';
   ctx.lineWidth = 1.4;
