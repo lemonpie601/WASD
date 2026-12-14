@@ -21,11 +21,15 @@ npm install
 npm run dev
 ```
 
-## ☁️ GitHub → Cloudflare Pages 배포 방법
-1. 이 폴더를 GitHub 새 저장소(Repository)에 푸시합니다.
-2. [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**을 선택합니다.
-3. 푸시한 GitHub 저장소를 연결하고 아래 빌드 설정을 입력합니다:
-   - **Framework preset**: `Vite`
+## ☁️ GitHub → Cloudflare Workers 배포 방법
+1. 이 저장소(`lemonpie601/WASD`)를 [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → **Create** → **Workers** → **Import a repository (GitHub 연결)**로 연결합니다.
+2. 빌드 및 배포 설정을 아래처럼 입력합니다 (`wrangler.jsonc`가 포함되어 있어 정적 에셋과 SPA 라우팅이 자동 적용됩니다):
+   - **Production branch**: `main`
    - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-4. **Save and Deploy**를 누르면 배포 완료! (별도 서버 설정 없이 초대 코드 멀티플레이가 바로 동작합니다.)
+   - **Deploy command**: `npx wrangler deploy`
+3. **Save and Deploy**를 누르면 Cloudflare Workers로 배포 완료! (별도 백엔드 설정 없이 초대 코드 멀티플레이가 바로 동작합니다.)
+
+로컬에서 직접 배포하려면:
+```bash
+npm run deploy
+```
