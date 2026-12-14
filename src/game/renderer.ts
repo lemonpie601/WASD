@@ -43,7 +43,9 @@ export function renderGame(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
   players: PlayerInfo[],
-  emotes: EmoteBubble[] = []
+  emotes: EmoteBubble[] = [],
+  scaleX = 1,
+  scaleY = 1
 ): void {
   preloadSprites();
   const theme: WorldTheme = WORLD_THEMES[engine.stage.world];
@@ -53,6 +55,9 @@ export function renderGame(
   const viewH = CANVAS_HEIGHT / zoom;
 
   ctx.save();
+  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   // Base terrain fill in case of shake
   ctx.fillStyle = theme.terrainBase;

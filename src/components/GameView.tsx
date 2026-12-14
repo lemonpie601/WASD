@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { EMOTE_LIST } from '../game/emotes';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, GameEngine } from '../game/engine';
 import { getKeyOwner, KEY_ARROWS } from '../game/keys';
 import { renderGame } from '../game/renderer';
@@ -19,22 +20,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 
-const QUICK_EMOTES = [
-  { key: '1', text: '화이팅! 🌿' },
-  { key: '2', text: '대각선! ↗️' },
-  { key: '3', text: '앗 죄송! 😅' },
-  { key: '4', text: '좋았어! ✨' },
-  { key: '5', text: '??? ❓' },
-  { key: '6', text: '🖕' },
-  { key: '7', text: '뭐하세요' },
-  { key: '8', text: '그만합시다' },
-];
-
 interface GameViewProps {
   engineRef: React.MutableRefObject<GameEngine>;
   mode: GameMode;
   netRole: 'none' | 'host' | 'guest';
   roomCode: string;
+  isPublicRoom: boolean;
   localPlayerId: string;
   players: PlayerInfo[];
   stageIdx: number;
@@ -70,6 +61,7 @@ export const GameView: React.FC<GameViewProps> = ({
   mode,
   netRole,
   roomCode,
+  isPublicRoom,
   localPlayerId,
   players,
   stageIdx,
@@ -93,6 +85,7 @@ export const GameView: React.FC<GameViewProps> = ({
   onTickFrame,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const tickRef = useRef(onTickFrame);
   const playersRef = useRef(players);
   const emotesRef = useRef(emotes);
@@ -109,6 +102,33 @@ export const GameView: React.FC<GameViewProps> = ({
     emotesRef.current = emotes;
   }, [emotes]);
 
+  // Crisp HiDPI 2K Canvas backing buffer sync (eliminates blurriness on PC displays!)
+  useEffect(() => {
+    const syncResolution = () => {
+      const canvas = canvasRef.current;
+      const frame = frameRef.current;
+      if (!canvas || !frame) return;
+      const rect = frame.getBoundingClientRect();
+      // Supersample at >= 2x (up to 2.5x) for ultra-crisp lines, fonts & sprites
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2), 2.5);
+      const targetW = Math.max(CANVAS_WIDTH * 2, Math.round(rect.width * dpr));
+      const targetH = Math.max(CANVAS_HEIGHT * 2, Math.round(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    };
+
+    syncResolution();
+    const ro = new ResizeObserver(syncResolution);
+    if (frameRef.current) ro.observe(frameRef.current);
+    window.addEventListener('resize', syncResolution);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncResolution);
+    };
+  }, []);
+
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -123,7 +143,9 @@ export const GameView: React.FC<GameViewProps> = ({
       if (canvas) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          renderGame(ctx, engineRef.current, playersRef.current, emotesRef.current);
+          const scaleX = canvas.width / CANVAS_WIDTH;
+          const scaleY = canvas.height / CANVAS_HEIGHT;
+          renderGame(ctx, engineRef.current, playersRef.current, emotesRef.current, scaleX, scaleY);
         }
       }
       rafId = requestAnimationFrame(loop);
@@ -150,6 +172,10 @@ export const GameView: React.FC<GameViewProps> = ({
         ? 2
         : 1;
 
+  const dirEmotes = EMOTE_LIST.filter((e) => e.category === 'dir');
+  const coopEmotes = EMOTE_LIST.filter((e) => e.category === 'coop' || e.category === 'friendly');
+  const spicyEmotes = EMOTE_LIST.filter((e) => e.privateOnly);
+
   const renderLiveKey = (k: DirKey) => {
     const owner = getKeyOwner(players, k);
     const pressed = activeSet.has(k);
@@ -170,8 +196,8 @@ export const GameView: React.FC<GameViewProps> = ({
         onPointerLeave={() => onVirtualKey(k, false)}
         onPointerCancel={() => onVirtualKey(k, false)}
       >
-        <span style={{ fontSize: 18, lineHeight: 1 }}>
-          {k} <span style={{ fontSize: 13 }}>{KEY_ARROWS[k]}</span>
+        <span style={{ fontSize: 17, lineHeight: 1 }}>
+          {k} <span style={{ fontSize: 12 }}>{KEY_ARROWS[k]}</span>
         </span>
         <span className="live-key-owner">
           {owner ? `${owner.avatar}${owner.name}` : '-'}
@@ -190,7 +216,9 @@ export const GameView: React.FC<GameViewProps> = ({
           </span>
           <strong className="font-display hud-stage-title">{stage.name}</strong>
           {mode === 'online' && roomCode && (
-            <span className="room-pill">방 {roomCode}</span>
+            <span className="room-pill">
+              {isPublicRoom ? '🌍 공개' : '🔒 비공개'} {roomCode}
+            </span>
           )}
         </div>
 
@@ -239,14 +267,14 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       </div>
 
-      {/* PC Widescreen Workspace: Large Canvas Left + Sketchbook Sidebar Right */}
+      {/* PC Widescreen Workspace: Razor-Sharp 2K Canvas Left + Sketchbook Sidebar Right */}
       <div className="game-main-row">
         <div className="canvas-stage-wrap">
-          <div className="canvas-frame">
+          <div className="canvas-frame" ref={frameRef}>
             <canvas
               ref={canvasRef}
-              width={CANVAS_WIDTH}
-              height={CANVAS_HEIGHT}
+              width={CANVAS_WIDTH * 2}
+              height={CANVAS_HEIGHT * 2}
               className="game-canvas"
             />
 
@@ -349,16 +377,13 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
         </div>
 
-        {/* Right Sketchbook Sidebar for effortless PC glancing */}
+        {/* Right Sketchbook Sidebar */}
         <aside className="game-sidebar">
           {mode === 'online' && myPlayer && (
             <div className="sidebar-my-key">
-              <div style={{ fontSize: 14, color: 'var(--ink-muted)' }}>✏️ 내 담당 키</div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--ink)' }}>
+              <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>✏️ 내 담당 키</div>
+              <div style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>
                 {myKeys.map((k) => `[${k} ${KEY_ARROWS[k]}]`).join(' ')}
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-                {myKeys.length === 1 ? '방향키 · 스페이스바 가능' : '해당 방향키도 가능'}
               </div>
             </div>
           )}
@@ -376,9 +401,9 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
           </div>
 
-          {/* Team Roster with floating emotes */}
-          <div className="sidebar-section" style={{ flex: 1, minHeight: 0 }}>
-            <div className="sidebar-label">🌿 함께 걷는 친구 ({players.length}명)</div>
+          {/* Team Roster */}
+          <div className="sidebar-section">
+            <div className="sidebar-label">🌿 친구 ({players.length}명)</div>
             <div className="sidebar-players">
               {players.map((p) => {
                 const latestEmote = [...emotes]
@@ -389,11 +414,11 @@ export const GameView: React.FC<GameViewProps> = ({
                     {latestEmote && (
                       <div className="emote-bubble">{latestEmote.text}</div>
                     )}
-                    <span style={{ fontSize: 19 }}>{p.avatar}</span>
+                    <span style={{ fontSize: 17 }}>{p.avatar}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div
                         style={{
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: 700,
                           color: 'var(--ink)',
                           overflow: 'hidden',
@@ -409,9 +434,9 @@ export const GameView: React.FC<GameViewProps> = ({
                         <span
                           key={k}
                           style={{
-                            fontSize: 13,
+                            fontSize: 12,
                             fontWeight: 700,
-                            padding: '0px 6px',
+                            padding: '0px 5px',
                             borderRadius: 6,
                             border: '1.5px solid var(--ink)',
                             background: activeSet.has(k) ? '#FFFDF7' : p.color,
@@ -428,29 +453,63 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
           </div>
 
-          {/* Quick Emotes 2x4 */}
+          {/* Direction Callouts (1~4) */}
           <div className="sidebar-section">
-            <div className="sidebar-label">💬 빠른 말풍선 (1~8)</div>
+            <div className="sidebar-label">🧭 방향 지시 (1~4)</div>
             <div className="emote-grid">
-              {QUICK_EMOTES.map((em) => (
+              {dirEmotes.map((em) => (
                 <button
-                  key={em.key}
-                  className="emote-btn"
+                  key={em.id}
+                  className="emote-btn emote-dir"
                   onClick={() => onSendEmote(em.text)}
-                  title={`단축키 ${em.key}`}
+                  title={em.keyHint ? `단축키 ${em.keyHint}` : undefined}
                 >
-                  <span style={{ opacity: 0.55, marginRight: 3 }}>{em.key}</span>
-                  {em.text}
+                  {em.keyHint && <span className="emote-key">{em.keyHint}</span>}
+                  {em.shortLabel}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Tiny PC keybind cheat sheet */}
-          <div className="sidebar-tips">
-            • <b>WASD</b>/방향키 · 동시입력 <b>대각선</b><br />
-            • <b>R</b> 재시작 · <b>V</b> 넓은시야
+          {/* Tactical & Healing Emotes (5~0 + click) */}
+          <div className="sidebar-section">
+            <div className="sidebar-label">💬 소통 말풍선 (5~0)</div>
+            <div className="emote-grid">
+              {coopEmotes.map((em) => (
+                <button
+                  key={em.id}
+                  className="emote-btn"
+                  onClick={() => onSendEmote(em.text)}
+                  title={em.keyHint ? `단축키 ${em.keyHint}` : undefined}
+                >
+                  {em.keyHint && <span className="emote-key">{em.keyHint}</span>}
+                  {em.shortLabel}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {/* Private/Local Only Spicy Emotes (Hidden in Public Rooms!) */}
+          {isPublicRoom ? (
+            <div className="public-manner-note">
+              🌿 공개방 매너 모드 · 도발 말풍선 차단됨
+            </div>
+          ) : (
+            <div className="sidebar-section">
+              <div className="sidebar-label">😈 비공개 전용</div>
+              <div className="emote-grid">
+                {spicyEmotes.map((em) => (
+                  <button
+                    key={em.id}
+                    className="emote-btn emote-spicy"
+                    onClick={() => onSendEmote(em.text)}
+                  >
+                    {em.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
       </div>
     </div>

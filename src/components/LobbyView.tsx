@@ -3,6 +3,7 @@ import { KEY_ARROWS } from '../game/keys';
 import { STAGES } from '../game/stages';
 import { GameMode, PlayerInfo, ShuffleMode } from '../game/types';
 import { WORLD_THEMES } from '../game/worlds';
+import { PublicRoomSummary } from '../net/publicRooms';
 import {
   Copy,
   Check,
@@ -15,6 +16,9 @@ import {
   Map,
   LogOut,
   Gauge,
+  Globe,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
 
 interface LobbyViewProps {
@@ -39,10 +43,18 @@ interface LobbyViewProps {
   netStatus: 'idle' | 'connecting' | 'connected' | 'error';
   netDetail: string;
   roomCode: string;
+  isPublicRoom: boolean;
+  createAsPublic: boolean;
+  onCreateAsPublicChange: (v: boolean) => void;
+  roomTitle: string;
+  onRoomTitleChange: (v: string) => void;
+  publicRooms: PublicRoomSummary[];
+  loadingRooms: boolean;
+  onRefreshPublicRooms: () => void;
   joinCodeInput: string;
   onJoinCodeInputChange: (v: string) => void;
   onHostRoom: () => void;
-  onJoinRoom: () => void;
+  onJoinRoom: (overrideCode?: string, isPublic?: boolean) => void;
   onLeaveRoom: () => void;
 }
 
@@ -68,6 +80,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   netStatus,
   netDetail,
   roomCode,
+  isPublicRoom,
+  createAsPublic,
+  onCreateAsPublicChange,
+  roomTitle,
+  onRoomTitleChange,
+  publicRooms,
+  loadingRooms,
+  onRefreshPublicRooms,
   joinCodeInput,
   onJoinCodeInputChange,
   onHostRoom,
@@ -140,14 +160,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
       {/* Main Two-Column Sketchbook Grid */}
       <div className="lobby-grid">
-        {/* Left Card: Mode & Connection Setup */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+        {/* Left Card: Mode, Public Rooms & Connection Setup */}
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
           <div className="mode-tabs">
             <button
               className={`mode-tab ${mode === 'online' ? 'active' : ''}`}
               onClick={() => onModeChange('online')}
             >
-              <Wifi size={16} /> 온라인 초대 멀티
+              <Wifi size={16} /> 온라인 멀티
             </button>
             <button
               className={`mode-tab ${mode === 'local' ? 'active' : ''}`}
@@ -172,46 +192,118 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
 
               {netRole === 'none' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-                  <button className="btn-primary" onClick={onHostRoom} style={{ width: '100%' }}>
-                    <Wifi size={18} /> 새 방 만들기 (초대 코드 생성)
-                  </button>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      color: 'var(--ink-muted)',
-                      fontSize: 15,
-                      fontWeight: 700,
-                    }}
-                  >
-                    <div style={{ flex: 1, borderTop: '2px dashed rgba(74,59,50,0.22)' }} />
-                    <span>또는 친구 초대 코드로 참가</span>
-                    <div style={{ flex: 1, borderTop: '2px dashed rgba(74,59,50,0.22)' }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* Public vs Private toggle */}
+                  <div className="privacy-row">
+                    <button
+                      type="button"
+                      className={`rule-btn ${!createAsPublic ? 'active' : ''}`}
+                      onClick={() => onCreateAsPublicChange(false)}
+                    >
+                      <Lock size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      비공개방 (초대코드)
+                    </button>
+                    <button
+                      type="button"
+                      className={`rule-btn ${createAsPublic ? 'active' : ''}`}
+                      onClick={() => onCreateAsPublicChange(true)}
+                    >
+                      <Globe size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      공개방 (누구나 입장)
+                    </button>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  {createAsPublic && (
+                    <input
+                      className="text-input"
+                      style={{ fontSize: 16, padding: '6px 11px' }}
+                      maxLength={22}
+                      value={roomTitle}
+                      placeholder="공개방 제목 (예: 같이 산책해요!)"
+                      onChange={(e) => onRoomTitleChange(e.target.value)}
+                    />
+                  )}
+
+                  <button className="btn-primary" onClick={onHostRoom} style={{ width: '100%', padding: '10px 14px', fontSize: 18 }}>
+                    {createAsPublic ? <Globe size={17} /> : <Lock size={17} />}
+                    {createAsPublic ? '공개방 만들기 (매너 말풍선 전용)' : '비공개방 만들기 (초대 코드 생성)'}
+                  </button>
+
+                  {/* Join by invite code */}
+                  <div style={{ display: 'flex', gap: 7 }}>
                     <input
                       className="text-input"
                       style={{
                         textTransform: 'uppercase',
-                        letterSpacing: '0.16em',
+                        letterSpacing: '0.14em',
                         textAlign: 'center',
-                        fontSize: 20,
+                        fontSize: 17,
+                        padding: '7px 10px',
                       }}
-                      placeholder="코드 (예: K7M9P)"
+                      placeholder="초대 코드 (예: K7M9P)"
                       maxLength={8}
                       value={joinCodeInput}
                       onChange={(e) => onJoinCodeInputChange(e.target.value.toUpperCase())}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') onJoinRoom();
+                        if (e.key === 'Enter') onJoinRoom(joinCodeInput, false);
                       }}
                     />
-                    <button className="btn-blue" onClick={onJoinRoom} style={{ flexShrink: 0 }}>
-                      참가하기
+                    <button
+                      className="btn-blue"
+                      onClick={() => onJoinRoom(joinCodeInput, false)}
+                      style={{ flexShrink: 0 }}
+                    >
+                      참가
                     </button>
+                  </div>
+
+                  {/* Live Public Room List */}
+                  <div className="public-rooms-box">
+                    <div className="public-rooms-header">
+                      <span>🌍 열린 공개방 ({publicRooms.length})</span>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ padding: '2px 8px', fontSize: 13 }}
+                        onClick={onRefreshPublicRooms}
+                      >
+                        <RefreshCw size={12} className={loadingRooms ? 'spin-icon' : ''} /> 새로고침
+                      </button>
+                    </div>
+
+                    {publicRooms.length === 0 ? (
+                      <div className="public-rooms-empty">
+                        현재 열린 공개방이 없어요. 위에서 공개방을 만들어 보세요!
+                      </div>
+                    ) : (
+                      <div className="public-rooms-list">
+                        {publicRooms.map((r) => (
+                          <div key={r.code} className="public-room-item">
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div className="public-room-title">
+                                {r.title}
+                              </div>
+                              <div className="public-room-meta">
+                                👑 {r.hostName} · {r.stageId} {r.stageName} ·{' '}
+                                <b>
+                                  {r.playerCount}/{r.maxPlayers}명
+                                </b>
+                                {r.started ? ' (진행중)' : ' (대기중)'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn-blue"
+                              disabled={r.playerCount >= r.maxPlayers}
+                              style={{ padding: '4px 10px', fontSize: 14, flexShrink: 0 }}
+                              onClick={() => onJoinRoom(r.code, true)}
+                            >
+                              {r.playerCount >= r.maxPlayers ? '만석' : '입장'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -221,15 +313,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: 700,
+                      gap: 6,
                     }}
                   >
                     <span>
-                      {netRole === 'host' ? '👑 방장 (Host)' : '🌿 참가자 (Guest)'} · 초대 코드
+                      {isPublicRoom ? '🌍 공개방' : '🔒 비공개방'} ·{' '}
+                      {netRole === 'host' ? '👑 방장' : '🌿 참가자'}
                     </span>
-                    <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '3px 9px' }}>
-                      <LogOut size={14} /> 나가기
+                    <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '3px 9px', fontSize: 14 }}>
+                      <LogOut size={13} /> 나가기
                     </button>
                   </div>
                   <div className="invite-code-big">{roomCode}</div>
@@ -243,8 +337,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       {copiedLink ? '링크 복사됨!' : '초대 링크 복사'}
                     </button>
                   </div>
-                  <div style={{ fontSize: 15, color: 'var(--ink-muted)', textAlign: 'center' }}>
-                    친구에게 코드나 링크를 보내 최대 4명이 함께 산책해 보세요!
+                  <div style={{ fontSize: 14, color: 'var(--ink-muted)', textAlign: 'center' }}>
+                    {isPublicRoom
+                      ? '🌿 공개방에서는 도발 말풍선이 차단되며 누구나 목록에서 입장할 수 있어요!'
+                      : '친구에게 링크를 보내면 클릭만으로 바로 입장할 수 있어요!'}
                   </div>
                 </div>
               )}
@@ -252,9 +348,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {netDetail && (
                 <div
                   style={{
-                    padding: '8px 12px',
-                    borderRadius: 12,
-                    fontSize: 16,
+                    padding: '7px 11px',
+                    borderRadius: 11,
+                    fontSize: 15,
                     fontWeight: 700,
                     border: '2px solid var(--ink)',
                     background:
@@ -307,7 +403,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           )}
 
           {/* Game Rules & Speed */}
-          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div>
               <label className="field-label">🎲 키 랜덤 재추첨 규칙</label>
               <div className="rules-bar">
@@ -356,7 +452,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Right Card: Player Roster & Random Key Roulette + Stage Launch */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="card-title font-display" style={{ margin: 0 }}>
               <Users size={20} /> 참가자 & WASD 뽑기 ({players.length}/4)
@@ -382,7 +478,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         ＋
                       </div>
                       <span style={{ fontSize: 16, color: 'var(--ink-muted)' }}>
-                        {mode === 'online' ? '초대 코드로 친구 기다리는 중...' : '빈 자리'}
+                        {mode === 'online' ? '친구 기다리는 중...' : '빈 자리'}
                       </span>
                     </div>
                   </div>
@@ -464,7 +560,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </span>
               </div>
               <div style={{ fontSize: 15, color: 'var(--ink-muted)', marginTop: 3 }}>
-                {worldTheme.name} · 대형 코스 총 {STAGES.length}개 수록
+                {worldTheme.name} · 대형 꼬인 코스 총 {STAGES.length}개 수록
               </div>
             </div>
 

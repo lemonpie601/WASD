@@ -531,6 +531,84 @@ input {
   grid-template-columns: repeat(4, 1fr);
 }
 
+.privacy-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.public-rooms-box {
+  background: var(--paper-soft);
+  border: 2px dashed rgba(74, 59, 50, 0.35);
+  border-radius: 14px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.public-rooms-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.public-rooms-empty {
+  font-size: 14px;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 10px 4px;
+}
+
+.public-rooms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 126px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.public-room-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: var(--paper-card);
+  border: 1.8px solid var(--ink);
+}
+
+.public-room-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.public-room-meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-icon {
+  animation: spinSlow 0.8s linear infinite;
+}
+
 .rule-btn {
   padding: 7px 6px;
   border-radius: 11px;
@@ -836,15 +914,44 @@ input {
 }
 
 .emote-btn {
-  padding: 5px 6px;
-  border-radius: 10px;
+  padding: 4px 5px;
+  border-radius: 9px;
   background: var(--paper-yellow);
   color: var(--ink);
-  border: 2px solid var(--ink);
-  font-size: 14px;
+  border: 1.8px solid var(--ink);
+  font-size: 13px;
   font-weight: 700;
   box-shadow: 1.5px 1.5px 0px var(--shadow-paper);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.emote-dir {
+  background: var(--paper-sky);
+}
+
+.emote-spicy {
+  background: var(--paper-peach);
+}
+
+.emote-key {
+  opacity: 0.55;
+  font-size: 11px;
+}
+
+.public-manner-note {
+  margin-top: auto;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--paper-mint);
+  border: 1.5px dashed var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink);
 }
 
 /* Overlays */

@@ -171,6 +171,8 @@ export type NetMessage =
   | {
       type: 'lobby';
       roomCode: string;
+      roomTitle?: string;
+      isPublic: boolean;
       players: PlayerInfo[];
       stageIdx: number;
       shuffleMode: ShuffleMode;

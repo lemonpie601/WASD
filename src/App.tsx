@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GameView } from './components/GameView';
 import { LobbyView } from './components/LobbyView';
 import { StageSelectModal } from './components/StageSelectModal';
+import { findEmoteByKeyCode, isEmoteAllowedInPublic } from './game/emotes';
 import { GameEngine } from './game/engine';
 import { distributeRandomKeys, getKeyOwner } from './game/keys';
 import { sound } from './game/sound';
@@ -27,6 +28,12 @@ import {
   MultiplayerClient,
   normalizeRoomCode,
 } from './net/multiplayer';
+import {
+  fetchPublicRooms,
+  PublicRoomSummary,
+  registerPublicRoom,
+  unregisterPublicRoom,
+} from './net/publicRooms';
 
 const DEFAULT_LOCAL_NAMES = ['솔이', '개굴이', '나비', '여우'];
 
@@ -49,6 +56,19 @@ function buildLocalPlayers(count: number, existing?: PlayerInfo[]): PlayerInfo[]
   return distributeRandomKeys(list, false);
 }
 
+function clearRoomQueryParam(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      const nextUrl = url.pathname + (url.search ? url.search : '') + url.hash;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 const KEY_CODE_TO_DIR: Record<string, DirKey> = {
   KeyW: 'W',
   ArrowUp: 'W',
@@ -58,17 +78,6 @@ const KEY_CODE_TO_DIR: Record<string, DirKey> = {
   ArrowDown: 'S',
   KeyD: 'D',
   ArrowRight: 'D',
-};
-
-const QUICK_EMOTE_KEYS: Record<string, string> = {
-  Digit1: '화이팅! 🌿',
-  Digit2: '대각선! ↗️',
-  Digit3: '앗 죄송! 😅',
-  Digit4: '좋았어! ✨',
-  Digit5: '??? ❓',
-  Digit6: '🖕',
-  Digit7: '뭐하세요',
-  Digit8: '그만합시다',
 };
 
 export const App: React.FC = () => {
@@ -94,22 +103,27 @@ export const App: React.FC = () => {
   const [wideCam, setWideCam] = useState(false);
   const [emotes, setEmotes] = useState<EmoteBubble[]>([]);
 
-  // Online state
+  // Online & Public Room state
   const [netRole, setNetRole] = useState<'none' | 'host' | 'guest'>('none');
   const [netStatus, setNetStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
   const [netDetail, setNetDetail] = useState('');
   const [roomCode, setRoomCode] = useState('');
+  const [isPublicRoom, setIsPublicRoom] = useState<boolean>(false);
+  const [createAsPublic, setCreateAsPublic] = useState<boolean>(false);
+  const [roomTitle, setRoomTitle] = useState<string>('같이 힐링 산책해요!');
+  const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState<boolean>(false);
   const [joinCodeInput, setJoinCodeInput] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return normalizeRoomCode(params.get('room') || '');
   });
 
-  // Live HUD state (updated cleanly at ~20fps or on state change)
+  // Live HUD state
   const [activeKeys, setActiveKeys] = useState<DirKey[]>([]);
   const [hudStats, setHudStats] = useState({
     phase: 'ready',
     coins: 0,
-    totalCoins: 3,
+    totalCoins: 8,
     time: 0,
     deaths: 0,
     deathReason: '',
@@ -123,6 +137,10 @@ export const App: React.FC = () => {
   const screenRef = useRef(screen);
   const modeRef = useRef(mode);
   const netRoleRef = useRef(netRole);
+  const isPublicRef = useRef(isPublicRoom);
+  const roomTitleRef = useRef(roomTitle);
+  const roomCodeRef = useRef(roomCode);
+  const nicknameRef = useRef(nickname);
 
   useEffect(() => { playersRef.current = players; }, [players]);
   useEffect(() => { stageIdxRef.current = stageIdx; }, [stageIdx]);
@@ -131,8 +149,11 @@ export const App: React.FC = () => {
   useEffect(() => { screenRef.current = screen; }, [screen]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { netRoleRef.current = netRole; }, [netRole]);
+  useEffect(() => { isPublicRef.current = isPublicRoom; }, [isPublicRoom]);
+  useEffect(() => { roomTitleRef.current = roomTitle; }, [roomTitle]);
+  useEffect(() => { roomCodeRef.current = roomCode; }, [roomCode]);
+  useEffect(() => { nicknameRef.current = nickname; }, [nickname]);
 
-  // Input state maps: playerId -> Set<DirKey>
   const playerHeldKeysRef = useRef<Map<string, Set<DirKey>>>(new Map());
   const localHeldKeysRef = useRef<Set<DirKey>>(new Set());
 
@@ -144,6 +165,9 @@ export const App: React.FC = () => {
   }, []);
 
   const pushEmote = useCallback((playerId: string, text: string) => {
+    if (modeRef.current === 'online' && isPublicRef.current && !isEmoteAllowedInPublic(text)) {
+      return;
+    }
     const p = playersRef.current.find((pl) => pl.id === playerId) ?? playersRef.current[0];
     if (!p) return;
     sound.playEmote();
@@ -161,11 +185,33 @@ export const App: React.FC = () => {
     ]);
     window.setTimeout(() => {
       setEmotes((prev) => prev.filter((e) => e.id !== id));
-    }, 2300);
+    }, 2400);
   }, []);
 
-  // Multiplayer client ref
   const netRef = useRef<MultiplayerClient | null>(null);
+
+  const heartbeatPublicRoom = useCallback(
+    (
+      code: string,
+      nextPlayers: PlayerInfo[],
+      nextStageIdx: number,
+      started: boolean
+    ) => {
+      if (!isPublicRef.current || !code) return;
+      const st = STAGES[nextStageIdx] ?? STAGES[0];
+      const hostName = nextPlayers[0]?.name || nicknameRef.current || '솔이';
+      registerPublicRoom({
+        code,
+        title: roomTitleRef.current || '같이 힐링 산책해요!',
+        hostName,
+        playerCount: nextPlayers.length,
+        stageId: st.id,
+        stageName: st.name,
+        started,
+      });
+    },
+    []
+  );
 
   const syncLobbyFromHost = useCallback(
     (
@@ -181,17 +227,18 @@ export const App: React.FC = () => {
           nextStageIdx,
           nextShuffleMode,
           started,
-          nextSpeed
+          nextSpeed,
+          isPublicRef.current,
+          roomTitleRef.current
         );
+        heartbeatPublicRoom(netRef.current.roomCode, nextPlayers, nextStageIdx, started);
       }
     },
-    []
+    [heartbeatPublicRoom]
   );
 
   // Authoritative Game Engine ref
-  const engineRef = useRef<GameEngine>(
-    new GameEngine(STAGES[0], 0, {})
-  );
+  const engineRef = useRef<GameEngine>(new GameEngine(STAGES[0], 0, {}));
 
   const shufflePlayersNow = useCallback(
     (animate: boolean, toastText?: string) => {
@@ -202,7 +249,6 @@ export const App: React.FC = () => {
         const next = distributeRandomKeys(playersRef.current, true);
         setPlayers(next);
         playersRef.current = next;
-        // Clear stale held keys on shuffle
         playerHeldKeysRef.current.clear();
         localHeldKeysRef.current.clear();
         engineRef.current.setHeldKeys(new Set());
@@ -304,12 +350,10 @@ export const App: React.FC = () => {
     };
   }, [shufflePlayersNow]);
 
-  // Preload 2D sprites on mount
   useEffect(() => {
     preloadSprites();
   }, []);
 
-  // Sync engine speed multiplier & camera zoom
   useEffect(() => {
     engineRef.current.speedMultiplier = speedMultiplier;
   }, [speedMultiplier]);
@@ -318,6 +362,42 @@ export const App: React.FC = () => {
     engineRef.current.camZoom = wideCam ? 0.78 : 1.0;
     engineRef.current.snapCameraToPlayer();
   }, [wideCam]);
+
+  // Public rooms polling when browsing Online Lobby
+  const refreshPublicRooms = useCallback(async () => {
+    setLoadingRooms(true);
+    const list = await fetchPublicRooms();
+    setPublicRooms(list);
+    setLoadingRooms(false);
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'lobby' || mode !== 'online' || netRole !== 'none') return;
+    refreshPublicRooms();
+    const id = window.setInterval(refreshPublicRooms, 6000);
+    return () => window.clearInterval(id);
+  }, [screen, mode, netRole, refreshPublicRooms]);
+
+  // Host public room heartbeat & cleanup on unload
+  useEffect(() => {
+    if (netRole !== 'host' || !isPublicRoom || !roomCode) return;
+    heartbeatPublicRoom(roomCode, playersRef.current, stageIdxRef.current, screenRef.current === 'game');
+    const id = window.setInterval(() => {
+      heartbeatPublicRoom(
+        roomCode,
+        playersRef.current,
+        stageIdxRef.current,
+        screenRef.current === 'game'
+      );
+    }, 10_000);
+
+    const onUnload = () => unregisterPublicRoom(roomCode);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [netRole, isPublicRoom, roomCode, heartbeatPublicRoom]);
 
   // Compute merged held keys for Host / Local engine
   const recomputeMergedKeys = useCallback(() => {
@@ -348,10 +428,12 @@ export const App: React.FC = () => {
     const client = new MultiplayerClient({
       onRoomReady: (code) => {
         setRoomCode(code);
-        const hostPlayer = makePlayerSlot(0, client.localPlayerId, nickname, true);
+        roomCodeRef.current = code;
+        const hostPlayer = makePlayerSlot(0, client.localPlayerId, nicknameRef.current, true);
         const assigned = distributeRandomKeys([hostPlayer], false);
         setPlayers(assigned);
         playersRef.current = assigned;
+        heartbeatPublicRoom(code, assigned, stageIdxRef.current, false);
       },
       onStatusChange: (status, detail) => {
         setNetStatus(status);
@@ -359,6 +441,9 @@ export const App: React.FC = () => {
       },
       onLobbySync: (msg) => {
         setRoomCode(msg.roomCode);
+        setIsPublicRoom(Boolean(msg.isPublic));
+        isPublicRef.current = Boolean(msg.isPublic);
+        if (msg.roomTitle) setRoomTitle(msg.roomTitle);
         setPlayers(msg.players);
         playersRef.current = msg.players;
         setShuffleMode(msg.shuffleMode);
@@ -445,10 +530,13 @@ export const App: React.FC = () => {
         }
       },
       onHostDisconnected: () => {
+        clearRoomQueryParam();
         setNetStatus('error');
-        setNetDetail('호스트와의 연결이 종료되었습니다.');
+        setNetDetail('방장과의 연결이 종료되었습니다.');
         setNetRole('none');
         setRoomCode('');
+        setJoinCodeInput('');
+        setIsPublicRoom(false);
         setScreen('lobby');
       },
     });
@@ -488,6 +576,9 @@ export const App: React.FC = () => {
       );
     };
 
+    client.canRelayEmote = (text) =>
+      !isPublicRef.current || isEmoteAllowedInPublic(text);
+
     netRef.current = client;
 
     // Auto-join immediately if user opened an invite link (?room=XXXXX)
@@ -500,6 +591,7 @@ export const App: React.FC = () => {
           ? savedName
           : `친구${Math.floor(10 + Math.random() * 89)}`;
       setNickname(autoName);
+      nicknameRef.current = autoName;
       setMode('online');
       modeRef.current = 'online';
       setNetRole('guest');
@@ -512,12 +604,14 @@ export const App: React.FC = () => {
     }
 
     return () => {
+      if (roomCodeRef.current && isPublicRef.current && netRoleRef.current === 'host') {
+        unregisterPublicRoom(roomCodeRef.current);
+      }
       client.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load stage helper
   const loadStageByIdx = useCallback(
     (idx: number, maybeShuffle: boolean) => {
       const safeIdx = Math.max(0, Math.min(STAGES.length - 1, idx));
@@ -554,7 +648,20 @@ export const App: React.FC = () => {
     [showToast, syncLobbyFromHost]
   );
 
-  // Trigger virtual or keyboard directional key
+  const sendEmoteSafe = useCallback(
+    (text: string) => {
+      if (modeRef.current === 'online' && isPublicRef.current && !isEmoteAllowedInPublic(text)) {
+        return;
+      }
+      if (modeRef.current === 'online') {
+        netRef.current?.sendEmote(text);
+      } else {
+        pushEmote(playersRef.current[0]?.id ?? 'local-0', text);
+      }
+    },
+    [pushEmote]
+  );
+
   const handleDirInput = useCallback(
     (dir: DirKey, down: boolean) => {
       sound.unlock();
@@ -567,7 +674,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Online mode: only allow keys assigned to this player
       const myId = netRef.current?.localPlayerId ?? '';
       const me = playersRef.current.find((p) => p.id === myId);
       if (!me || !me.assignedKeys.includes(dir)) return;
@@ -596,15 +702,14 @@ export const App: React.FC = () => {
       if (screenRef.current !== 'game') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
-      // Quick emotes 1..4
-      if (QUICK_EMOTE_KEYS[e.code]) {
+      // Quick emotes 1..0
+      const em = findEmoteByKeyCode(e.code);
+      if (em) {
         if (!e.repeat) {
-          const text = QUICK_EMOTE_KEYS[e.code];
-          if (modeRef.current === 'online') {
-            netRef.current?.sendEmote(text);
-          } else {
-            pushEmote(playersRef.current[0]?.id ?? 'local-0', text);
+          if (em.privateOnly && modeRef.current === 'online' && isPublicRef.current) {
+            return;
           }
+          sendEmoteSafe(em.text);
         }
         return;
       }
@@ -625,9 +730,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Spacebar ergonomic shortcut:
-      // - If dead/cleared and host/local: quick restart/next
-      // - If online and player owns exactly 1 key: Space acts as that key!
       if (e.code === 'Space') {
         e.preventDefault();
         if (modeRef.current === 'online') {
@@ -689,7 +791,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleDirInput, pushEmote, recomputeMergedKeys]);
+  }, [handleDirInput, recomputeMergedKeys, sendEmoteSafe]);
 
   // 60fps simulation tick + network state broadcast (Host) + HUD sync
   const netBroadcastAccumRef = useRef(0);
@@ -713,7 +815,6 @@ export const App: React.FC = () => {
           });
         }
       }
-    // Guest runs lightweight visual particles, floating text & smooth camera follow
     } else {
       engine.updateVisuals(dt);
       engine.updateCamera(dt);
@@ -735,14 +836,34 @@ export const App: React.FC = () => {
   }, []);
 
   // Lobby actions
+  const handleLeaveRoom = useCallback(() => {
+    if (netRoleRef.current === 'host' && isPublicRef.current && roomCodeRef.current) {
+      unregisterPublicRoom(roomCodeRef.current);
+    }
+    netRef.current?.destroy();
+    clearRoomQueryParam();
+    setNetRole('none');
+    setNetStatus('idle');
+    setNetDetail('');
+    setRoomCode('');
+    setJoinCodeInput('');
+    setIsPublicRoom(false);
+    isPublicRef.current = false;
+    const previewHost = makePlayerSlot(
+      0,
+      netRef.current?.localPlayerId ?? 'host',
+      nicknameRef.current,
+      true
+    );
+    setPlayers(distributeRandomKeys([previewHost], false));
+  }, []);
+
   const handleModeChange = (nextMode: GameMode) => {
     if (nextMode === mode) return;
     if (netRole !== 'none') {
-      netRef.current?.destroy();
-      setNetRole('none');
-      setNetStatus('idle');
-      setNetDetail('');
-      setRoomCode('');
+      handleLeaveRoom();
+    } else {
+      clearRoomQueryParam();
     }
     setMode(nextMode);
     if (nextMode === 'local') {
@@ -779,36 +900,30 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleHostRoom = () => {
+  const handleHostRoom = (asPublic: boolean) => {
     sound.unlock();
+    clearRoomQueryParam();
+    setIsPublicRoom(asPublic);
+    isPublicRef.current = asPublic;
     setNetRole('host');
+    netRoleRef.current = 'host';
     netRef.current?.hostRoom(nickname);
   };
 
-  const handleJoinRoom = () => {
+  const handleJoinRoom = (overrideCode?: string, fromPublicList = false) => {
     sound.unlock();
-    if (!joinCodeInput.trim()) {
+    const targetCode = normalizeRoomCode(overrideCode ?? joinCodeInput);
+    if (!targetCode || targetCode.length < 3) {
       setNetStatus('error');
-      setNetDetail('초대 코드를 입력해 주세요.');
+      setNetDetail('초대 코드를 정확히 입력해 주세요.');
       return;
     }
+    setJoinCodeInput(targetCode);
+    setIsPublicRoom(fromPublicList);
+    isPublicRef.current = fromPublicList;
     setNetRole('guest');
-    netRef.current?.joinRoom(joinCodeInput, nickname);
-  };
-
-  const handleLeaveRoom = () => {
-    netRef.current?.destroy();
-    setNetRole('none');
-    setNetStatus('idle');
-    setNetDetail('');
-    setRoomCode('');
-    const previewHost = makePlayerSlot(
-      0,
-      netRef.current?.localPlayerId ?? 'host',
-      nickname,
-      true
-    );
-    setPlayers(distributeRandomKeys([previewHost], false));
+    netRoleRef.current = 'guest';
+    netRef.current?.joinRoom(targetCode, nickname);
   };
 
   const handleStartGame = () => {
@@ -903,10 +1018,18 @@ export const App: React.FC = () => {
           netStatus={netStatus}
           netDetail={netDetail}
           roomCode={roomCode}
+          isPublicRoom={isPublicRoom}
+          createAsPublic={createAsPublic}
+          onCreateAsPublicChange={setCreateAsPublic}
+          roomTitle={roomTitle}
+          onRoomTitleChange={setRoomTitle}
+          publicRooms={publicRooms}
+          loadingRooms={loadingRooms}
+          onRefreshPublicRooms={refreshPublicRooms}
           joinCodeInput={joinCodeInput}
           onJoinCodeInputChange={setJoinCodeInput}
-          onHostRoom={handleHostRoom}
-          onJoinRoom={handleJoinRoom}
+          onHostRoom={() => handleHostRoom(createAsPublic)}
+          onJoinRoom={(code, isPub) => handleJoinRoom(code, isPub)}
           onLeaveRoom={handleLeaveRoom}
         />
       ) : (
@@ -915,6 +1038,7 @@ export const App: React.FC = () => {
           mode={mode}
           netRole={netRole}
           roomCode={roomCode}
+          isPublicRoom={mode === 'online' && isPublicRoom}
           localPlayerId={netRef.current?.localPlayerId ?? ''}
           players={players}
           stageIdx={stageIdx}
@@ -941,13 +1065,7 @@ export const App: React.FC = () => {
             shufflePlayersNow(false, '🎲 WASD 키가 새롭게 추첨되었습니다!')
           }
           onBackToLobby={handleBackToLobby}
-          onSendEmote={(text) => {
-            if (mode === 'online') {
-              netRef.current?.sendEmote(text);
-            } else {
-              pushEmote(players[0]?.id ?? 'local-0', text);
-            }
-          }}
+          onSendEmote={sendEmoteSafe}
           onVirtualKey={handleDirInput}
           onTickFrame={handleTickFrame}
         />
