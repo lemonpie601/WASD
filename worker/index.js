@@ -2,6 +2,39 @@ import { DurableObject } from 'cloudflare:workers';
 
 const ROOM_TTL_MS = 28_000;
 
+const BANNED_KO = [
+  '시발', '씨발', '시팔', '씨팔', '시바', '씨바', '시밸', '씨밸', '쉬발', '슈발', '쓰발',
+  '병신', '병싄', '빙신', '븅신', '병시', '지랄', '지럴', '개새', '개색', '개쉐', '새끼', '색끼',
+  '미친년', '미친놈', '미친새', '미친개', '창녀', '창년', '걸레', '화냥',
+  '느금', '느개', '니애미', '니엄마', '애미', '애비', '엠창', '니미',
+  '존나', '졸라', '존만', '꺼져', '닥쳐', '뒤져', '뒈져', '죽어라', '엿먹',
+  '호로', '쌍년', '쌍놈', '썅', '염병', '씹', '좆', '존내',
+  '보지', '자지', '꼬추', '섹스', '야동', '음란', '자위', '강간', '성폭', '자살',
+  '도박', '토토', '바카라', '카지노', '먹튀', '일베', '메갈', '워마드', '한남', '김치녀', '틀딱',
+  '중지손가락', '엿이나', '개년', '개놈', '년놈', '후레', '등신', '머저리', '찐따', '허접새',
+];
+const BANNED_CHOSUNG = ['ㅅㅂ', 'ㅆㅂ', 'ㅅㅍ', 'ㅆㅍ', 'ㅂㅅ', 'ㅈㄹ', 'ㅅㄲ', 'ㅈㄴ', 'ㅁㅊ', 'ㄴㄱㅁ', 'ㅇㅁ', 'ㄱㅅㄲ', 'ㅄ', 'ㅈ같'];
+const BANNED_EN = [
+  'fuck', 'fuk', 'fck', 'fuq', 'shit', 'sh1t', 'bitch', 'btch', 'asshole', 'bastard',
+  'dick', 'cock', 'pussy', 'cunt', 'porn', 'hentai', 'nigger', 'nigga', 'faggot',
+  'retard', 'slut', 'whore', 'stfu', 'kys', 'motherfucker', 'bullshit',
+];
+const BANNED_SPAM = ['http', 'https', 'www.', '.com', '.net', '.kr', '.gg', 'discord.gg', 'open.kakao', 't.me', '텔레그램', '카톡문의'];
+
+function isCleanPublicText(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || trimmed.includes('🖕')) return false;
+  const lower = trimmed.toLowerCase();
+  for (const s of BANNED_SPAM) if (lower.includes(s)) return false;
+  const norm = lower
+    .replace(/[\s\u200B-\u200D\uFEFF`~!@#$%^&*()\-_=+\[\]{};:'",.<>/?\\|0-9]/g, '')
+    .replace(/(.)\1{2,}/g, '$1$1');
+  for (const w of BANNED_KO) if (norm.includes(w)) return false;
+  for (const c of BANNED_CHOSUNG) if (norm.includes(c)) return false;
+  for (const e of BANNED_EN) if (norm.includes(e)) return false;
+  return true;
+}
+
 export class RoomDirectory extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -65,6 +98,12 @@ export class RoomDirectory extends DurableObject {
         }
         const title = String(body.title || '같이 산책해요!').trim().slice(0, 24) || '같이 산책해요!';
         const hostName = String(body.hostName || '솔이').trim().slice(0, 14) || '솔이';
+        if (!isCleanPublicText(title) || !isCleanPublicText(hostName)) {
+          return Response.json(
+            { error: 'inappropriate_content', message: '부적절한 표현은 공개방에 등록할 수 없습니다.' },
+            { status: 400 }
+          );
+        }
         const playerCount = Math.max(1, Math.min(4, Number(body.playerCount) || 1));
         const maxPlayers = 4;
         const stageId = String(body.stageId || '1-1').slice(0, 8);

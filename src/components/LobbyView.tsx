@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { KEY_ARROWS } from '../game/keys';
+import { SUGGESTED_PUBLIC_TITLES, validatePublicText } from '../game/moderation';
 import { STAGES } from '../game/stages';
 import { GameMode, PlayerInfo, ShuffleMode } from '../game/types';
 import { WORLD_THEMES } from '../game/worlds';
@@ -120,6 +121,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
+  const titleValidation = createAsPublic ? validatePublicText(roomTitle) : { ok: true };
+  const nameValidation = createAsPublic ? validatePublicText(nickname) : { ok: true };
+  const publicInputBlocked = createAsPublic && (!titleValidation.ok || !nameValidation.ok);
+
+  const pickRandomTitle = () => {
+    const others = SUGGESTED_PUBLIC_TITLES.filter((t) => t !== roomTitle);
+    const chosen = others[Math.floor(Math.random() * others.length)] ?? SUGGESTED_PUBLIC_TITLES[0];
+    onRoomTitleChange(chosen);
+  };
+
   return (
     <div className="lobby-container">
       {/* Notebook Hero Banner */}
@@ -214,17 +225,54 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   </div>
 
                   {createAsPublic && (
-                    <input
-                      className="text-input"
-                      style={{ fontSize: 16, padding: '6px 11px' }}
-                      maxLength={22}
-                      value={roomTitle}
-                      placeholder="공개방 제목 (예: 같이 산책해요!)"
-                      onChange={(e) => onRoomTitleChange(e.target.value)}
-                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                          className="text-input"
+                          style={{
+                            fontSize: 16,
+                            padding: '6px 11px',
+                            borderColor: !titleValidation.ok ? '#DC2626' : undefined,
+                          }}
+                          maxLength={22}
+                          value={roomTitle}
+                          placeholder="공개방 제목 (예: 같이 산책해요!)"
+                          onChange={(e) => onRoomTitleChange(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          style={{ flexShrink: 0, fontSize: 14, padding: '5px 9px' }}
+                          onClick={pickRandomTitle}
+                          title="힐링 공개방 제목 랜덤 추천"
+                        >
+                          🎲 추천
+                        </button>
+                      </div>
+                      {publicInputBlocked && (
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: '#B91C1C',
+                            background: 'var(--paper-peach)',
+                            border: '1.5px solid #DC2626',
+                            borderRadius: 9,
+                            padding: '4px 9px',
+                          }}
+                        >
+                          ⚠️ {!titleValidation.ok ? titleValidation.reason : `닉네임: ${nameValidation.reason}`}
+                        </div>
+                      )}
+                    </div>
                   )}
 
-                  <button className="btn-primary" onClick={onHostRoom} style={{ width: '100%', padding: '10px 14px', fontSize: 18 }}>
+                  <button
+                    className="btn-primary"
+                    disabled={publicInputBlocked}
+                    onClick={onHostRoom}
+                    style={{ width: '100%', padding: '10px 14px', fontSize: 18 }}
+                  >
                     {createAsPublic ? <Globe size={17} /> : <Lock size={17} />}
                     {createAsPublic ? '공개방 만들기 (매너 말풍선 전용)' : '비공개방 만들기 (초대 코드 생성)'}
                   </button>

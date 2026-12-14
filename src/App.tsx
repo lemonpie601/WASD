@@ -3,6 +3,7 @@ import { GameView } from './components/GameView';
 import { LobbyView } from './components/LobbyView';
 import { StageSelectModal } from './components/StageSelectModal';
 import { findEmoteByKeyCode, isEmoteAllowedInPublic } from './game/emotes';
+import { validatePublicText } from './game/moderation';
 import { GameEngine } from './game/engine';
 import { distributeRandomKeys, getKeyOwner } from './game/keys';
 import { sound } from './game/sound';
@@ -936,6 +937,20 @@ export const App: React.FC = () => {
 
   const handleHostRoom = (asPublic: boolean) => {
     sound.unlock();
+    if (asPublic) {
+      const titleCheck = validatePublicText(roomTitle);
+      if (!titleCheck.ok) {
+        setNetStatus('error');
+        setNetDetail(`⚠️ 방 제목: ${titleCheck.reason}`);
+        return;
+      }
+      const nameCheck = validatePublicText(nickname);
+      if (!nameCheck.ok) {
+        setNetStatus('error');
+        setNetDetail(`⚠️ 닉네임: ${nameCheck.reason}`);
+        return;
+      }
+    }
     clearRoomQueryParam();
     setIsPublicRoom(asPublic);
     isPublicRef.current = asPublic;
@@ -946,6 +961,14 @@ export const App: React.FC = () => {
 
   const handleJoinRoom = (overrideCode?: string, fromPublicList = false) => {
     sound.unlock();
+    if (fromPublicList) {
+      const nameCheck = validatePublicText(nickname);
+      if (!nameCheck.ok) {
+        setNetStatus('error');
+        setNetDetail(`⚠️ 닉네임: ${nameCheck.reason}`);
+        return;
+      }
+    }
     const targetCode = normalizeRoomCode(overrideCode ?? joinCodeInput);
     if (!targetCode || targetCode.length < 3) {
       setNetStatus('error');
