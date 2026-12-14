@@ -5,12 +5,11 @@ import {
   evaluateOrbitOrbs,
   evaluatePatrolPosition,
   GameEngine,
-  GRID_COLS,
-  GRID_ROWS,
   PLAYER_VISUAL_RADIUS,
   TILE_SIZE,
 } from './engine';
 import { getKeyOwner } from './keys';
+import { getSprite, preloadSprites } from './sprites';
 import { ALL_KEYS, DirKey, PlayerInfo, WorldTheme } from './types';
 import { WORLD_THEMES } from './worlds';
 
@@ -26,58 +25,100 @@ function roundRectPath(
   ctx.roundRect(x, y, w, h, r);
 }
 
+function isTerrain(grid: string[], r: number, c: number): boolean {
+  if (r < 0 || r >= grid.length) return true;
+  const row = grid[r];
+  if (c < 0 || c >= row.length) return true;
+  return row[c] === '#';
+}
+
+function tileHash(r: number, c: number, seed = 0): number {
+  let n = Math.imul(r + 17, 374761393) + Math.imul(c + 31, 668265263) + Math.imul(seed + 7, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) % 1000;
+}
+
 export function renderGame(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
   players: PlayerInfo[]
 ): void {
+  preloadSprites();
   const theme: WorldTheme = WORLD_THEMES[engine.stage.world];
   const t = engine.simTime;
 
   ctx.save();
 
-  // Screen shake
+  // Base terrain fill in case of shake
+  ctx.fillStyle = theme.terrainBase;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  // Camera transform + screen shake
+  let shakeX = 0;
+  let shakeY = 0;
   if (engine.shakeTime > 0) {
     const mag = engine.shakeMagnitude * (engine.shakeTime / 0.28);
-    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    shakeX = (Math.random() - 0.5) * mag * 2;
+    shakeY = (Math.random() - 0.5) * mag * 2;
   }
 
-  // 1. Floor tiles
-  drawFloorAndDecor(ctx, engine, theme, t);
+  const camX = Math.round(engine.camX);
+  const camY = Math.round(engine.camY);
 
-  // 2. Special floor tiles (Start, Turbo, Switches, Portals, Goal)
-  drawSpecialTiles(ctx, engine, theme, t);
+  ctx.save();
+  ctx.translate(-camX + shakeX, -camY + shakeY);
 
-  // 3. Deadly walls, gates, and static hazards
-  drawWallsAndStaticHazards(ctx, engine, theme, t);
+  // Visible tile range (with 2-tile margin for tall tree props & sunbeams)
+  const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
+  const endCol = Math.min(engine.cols - 1, Math.ceil((camX + CANVAS_WIDTH) / TILE_SIZE) + 2);
+  const startRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 2);
+  const endRow = Math.min(engine.rows - 1, Math.ceil((camY + CANVAS_HEIGHT) / TILE_SIZE) + 2);
 
-  // 4. Coins
-  drawCoins(ctx, engine, t);
+  // 1. Terrain ('#') and carved Road ('.') base tiles + autotiled scalloped edges
+  drawTerrainAndRoads(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
 
-  // 5. Dynamic obstacles (Lasers, Orbits, Patrols)
-  drawDynamicObstacles(ctx, engine, t);
+  // 2. Special road tiles (Start, Turbo, Switches, Gates, Hazards, Portals, Goal)
+  drawSpecialRoadTiles(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
 
-  // 6. Player trail & Tori character
+  // 3. Coins (illustrated golden coin sprite!)
+  drawCoins(ctx, engine, camX, camY, t);
+
+  // 4. Scenic environmental props on '#' terrain (trees, tents, signposts, rocks, world landmarks)
+  drawTerrainProps(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
+
+  // 5. Player dust trail & Tori squirrel character
   drawTrail(ctx, engine);
   if (engine.phase !== 'dead') {
     drawTori(ctx, engine, players, t);
   }
 
-  // 7. Particles & Floating text
+  // 6. Dynamic obstacles (glowing cyan energy orbs, saws, firebars, lasers) drawn crisp above terrain
+  drawDynamicObstacles(ctx, engine, camX, camY, t);
+
+  // 7. Particles & Floating feedback text
   drawParticles(ctx, engine);
   drawFloatingTexts(ctx, engine);
 
-  // 8. Warp flash or Death vignette
+  ctx.restore(); // End world-space camera transform
+
+  // 8. Screen-space atmospheric sunbeams / god rays (exact cozy storybook atmosphere!)
+  drawAtmosphere(ctx, theme, t);
+
+  // 9. Warp / Death screen flashes
   if (engine.portalFlash > 0) {
-    ctx.fillStyle = `rgba(192, 132, 252, ${engine.portalFlash * 0.26})`;
+    ctx.fillStyle = `rgba(192, 132, 252, ${engine.portalFlash * 0.28})`;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   }
   if (engine.phase === 'dead') {
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.18)';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   }
 
-  // 9. Ready prompt banner on canvas
+  // 10. Minimap showing winding road, coins, goal, and Tori's live position!
+  drawMinimap(ctx, engine, theme, t);
+
+  // 11. Ready cue & stage tip banner
   if (engine.phase === 'ready') {
     drawReadyCue(ctx, engine, t);
   }
@@ -85,70 +126,284 @@ export function renderGame(
   ctx.restore();
 }
 
-function drawFloorAndDecor(
+function drawTerrainAndRoads(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
   theme: WorldTheme,
+  startCol: number,
+  endCol: number,
+  startRow: number,
+  endRow: number,
   t: number
 ) {
-  for (let r = 0; r < GRID_ROWS; r++) {
-    for (let c = 0; c < GRID_COLS; c++) {
-      const isLight = (r + c) % 2 === 0;
-      ctx.fillStyle = isLight ? theme.floorLight : theme.floorDark;
-      ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+  const grid = engine.stage.grid;
 
-      // Subtle themed tile accents (deterministic from r,c)
-      const hash = (r * 31 + c * 17) % 19;
-      const ch = engine.stage.grid[r][c];
-      if (ch === '.') {
-        const cx = (c + 0.5) * TILE_SIZE;
-        const cy = (r + 0.5) * TILE_SIZE;
-        if (theme.decorType === 'forest' && hash === 0) {
-          ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+  for (let r = startRow; r <= endRow; r++) {
+    for (let c = startCol; c <= endCol; c++) {
+      const tx = c * TILE_SIZE;
+      const ty = r * TILE_SIZE;
+      const h = tileHash(r, c, engine.stageIdx);
+
+      if (grid[r][c] === '#') {
+        // Deadly outer terrain
+        ctx.fillStyle = (r + c) % 2 === 0 ? theme.terrainBase : theme.terrainAlt;
+        ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+
+        // Organic scenic patches on terrain
+        if (theme.decorType === 'forest' && h < 140) {
+          ctx.fillStyle = theme.terrainPatch;
           ctx.beginPath();
-          ctx.arc(cx - 6, cy + 5, 3, 0, Math.PI * 2);
-          ctx.arc(cx + 5, cy - 4, 2.2, 0, Math.PI * 2);
+          ctx.ellipse(tx + 24, ty + 24, 18, 11, (h % 6) * 0.3, 0, Math.PI * 2);
           ctx.fill();
-        } else if (theme.decorType === 'desert' && hash === 1) {
-          ctx.strokeStyle = 'rgba(217, 119, 6, 0.18)';
-          ctx.lineWidth = 2;
+        } else if (theme.decorType === 'desert' && h < 160) {
+          ctx.strokeStyle = theme.terrainPatch;
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(cx - 10, cy);
-          ctx.quadraticCurveTo(cx, cy - 4, cx + 10, cy);
+          ctx.moveTo(tx + 6, ty + 24);
+          ctx.quadraticCurveTo(tx + 24, ty + 16, tx + 42, ty + 24);
           ctx.stroke();
-        } else if (theme.decorType === 'ice' && hash === 2) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        } else if (theme.decorType === 'ice' && h < 180) {
+          ctx.fillStyle = theme.terrainPatch;
           ctx.beginPath();
-          ctx.arc(cx + 4, cy - 4, 2, 0, Math.PI * 2);
+          ctx.ellipse(tx + 24, ty + 24, 15, 9, 0.2, 0, Math.PI * 2);
           ctx.fill();
-        } else if (theme.decorType === 'volcano' && hash === 3) {
-          ctx.strokeStyle = 'rgba(249, 115, 22, 0.16)';
-          ctx.lineWidth = 1.5;
+        } else if (theme.decorType === 'volcano' && h < 220) {
+          const glow = 0.4 + 0.35 * Math.sin(t * 3 + r + c);
+          ctx.fillStyle = `rgba(234, 88, 12, ${glow})`;
           ctx.beginPath();
-          ctx.moveTo(cx - 8, cy - 6);
-          ctx.lineTo(cx, cy + 2);
-          ctx.lineTo(cx + 9, cy - 3);
-          ctx.stroke();
-        } else if (theme.decorType === 'space' && hash < 3) {
-          const twinkle = 0.25 + 0.35 * Math.sin(t * 3 + r + c);
-          ctx.fillStyle = `rgba(196, 181, 253, ${twinkle})`;
-          ctx.beginPath();
-          ctx.arc(cx + (hash - 1) * 7, cy + (hash - 1) * 5, 1.6, 0, Math.PI * 2);
+          ctx.ellipse(tx + 24, ty + 24, 14, 9, 0.4, 0, Math.PI * 2);
           ctx.fill();
+        } else if (theme.decorType === 'space' && h < 240) {
+          const tw = 0.3 + 0.6 * Math.abs(Math.sin(t * 2.5 + h));
+          ctx.fillStyle = `rgba(224, 231, 255, ${tw})`;
+          ctx.beginPath();
+          ctx.arc(tx + (h % 38) + 5, ty + ((h * 7) % 38) + 5, h % 3 === 0 ? 2 : 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Walkable carved road tile
+        ctx.fillStyle = (r + c) % 2 === 0 ? theme.roadBase : theme.roadAlt;
+        ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+
+        // Subtle warm pebbles / road texture
+        if (h < 180 && grid[r][c] === '.') {
+          ctx.fillStyle = theme.roadPebble;
+          ctx.globalAlpha = 0.35;
+          ctx.beginPath();
+          ctx.ellipse(tx + 12 + (h % 20), ty + 14 + ((h * 3) % 20), 3.5, 2.2, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          if (h < 70) {
+            ctx.beginPath();
+            ctx.arc(tx + 32, ty + 34, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Autotiled organic terrain-over-road edge borders (exact cozy storybook look!)
+        const topW = isTerrain(grid, r - 1, c);
+        const botW = isTerrain(grid, r + 1, c);
+        const leftW = isTerrain(grid, r, c - 1);
+        const rightW = isTerrain(grid, r, c + 1);
+
+        if (topW) {
+          // Soil shadow lip under top grass edge
+          ctx.fillStyle = theme.roadLip;
+          ctx.fillRect(tx, ty + 4, TILE_SIZE, 5);
+          // Organic scalloped grass/terrain overhang
+          ctx.fillStyle = theme.terrainEdge;
+          ctx.fillRect(tx, ty, TILE_SIZE, 5);
+          for (let sx = 4; sx < TILE_SIZE; sx += 12) {
+            ctx.beginPath();
+            ctx.arc(tx + sx + 3, ty + 5, 4, 0, Math.PI);
+            ctx.fill();
+          }
+        }
+        if (botW) {
+          ctx.fillStyle = theme.roadLip;
+          ctx.fillRect(tx, ty + TILE_SIZE - 8, TILE_SIZE, 4);
+          ctx.fillStyle = theme.terrainEdge;
+          ctx.fillRect(tx, ty + TILE_SIZE - 5, TILE_SIZE, 5);
+          for (let sx = 4; sx < TILE_SIZE; sx += 12) {
+            ctx.beginPath();
+            ctx.arc(tx + sx + 3, ty + TILE_SIZE - 5, 3.5, Math.PI, 0);
+            ctx.fill();
+          }
+        }
+        if (leftW) {
+          ctx.fillStyle = theme.roadLip;
+          ctx.fillRect(tx + 4, ty, 4, TILE_SIZE);
+          ctx.fillStyle = theme.terrainEdge;
+          ctx.fillRect(tx, ty, 5, TILE_SIZE);
+          for (let sy = 4; sy < TILE_SIZE; sy += 12) {
+            ctx.beginPath();
+            ctx.arc(tx + 5, ty + sy + 3, 3.5, -Math.PI / 2, Math.PI / 2);
+            ctx.fill();
+          }
+        }
+        if (rightW) {
+          ctx.fillStyle = theme.roadLip;
+          ctx.fillRect(tx + TILE_SIZE - 8, ty, 4, TILE_SIZE);
+          ctx.fillStyle = theme.terrainEdge;
+          ctx.fillRect(tx + TILE_SIZE - 5, ty, 5, TILE_SIZE);
+          for (let sy = 4; sy < TILE_SIZE; sy += 12) {
+            ctx.beginPath();
+            ctx.arc(tx + TILE_SIZE - 5, ty + sy + 3, 3.5, Math.PI / 2, (Math.PI * 3) / 2);
+            ctx.fill();
+          }
         }
       }
     }
   }
 }
 
-function drawSpecialTiles(
+function drawTerrainProps(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
-  _theme: WorldTheme,
+  theme: WorldTheme,
+  startCol: number,
+  endCol: number,
+  startRow: number,
+  endRow: number,
+  _t: number
+) {
+  const grid = engine.stage.grid;
+  const oakImg = getSprite('tree_oak');
+  const pineImg = getSprite('tree_pine');
+  const tentImg = getSprite('tent');
+  const signImg = getSprite('signpost');
+  const desertImg = getSprite('prop_desert');
+  const iceImg = getSprite('prop_ice');
+  const volcanoImg = getSprite('prop_volcano');
+  const spaceImg = getSprite('prop_space');
+
+  // Helper: check if (r,c) is surrounded safely by terrain so big trees never cover road lanes!
+  const isDeepTerrain = (r: number, c: number) =>
+    isTerrain(grid, r, c) &&
+    isTerrain(grid, r - 1, c) &&
+    isTerrain(grid, r + 1, c) &&
+    isTerrain(grid, r, c - 1) &&
+    isTerrain(grid, r, c + 1);
+
+  for (let r = startRow; r <= endRow; r++) {
+    for (let c = startCol; c <= endCol; c++) {
+      if (grid[r][c] !== '#') continue;
+
+      const cx = (c + 0.5) * TILE_SIZE;
+      const cy = (r + 0.5) * TILE_SIZE;
+      const h = tileHash(r, c, engine.stageIdx + 99);
+
+      // Place cute signpost right next to a road corner!
+      const roadBelow = !isTerrain(grid, r + 1, c);
+      const roadLeft = !isTerrain(grid, r, c - 1);
+      const roadRight = !isTerrain(grid, r, c + 1);
+      if (roadBelow && (roadLeft || roadRight) && h % 3 === 0) {
+        if (signImg) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 14, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(signImg, cx - 18, cy - 28, 36, 46);
+        }
+        continue;
+      }
+
+      // Small edge props (tiny bushes/stones) right along road borders (never covering the road)
+      if (!isDeepTerrain(r, c)) {
+        if (theme.decorType === 'forest' && h < 130) {
+          // Cute tiny green bush or stone beside the path
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 8, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (h < 75) {
+            ctx.fillStyle = '#4B953A';
+            ctx.beginPath();
+            ctx.arc(cx, cy + 2, 10, 0, Math.PI * 2);
+            ctx.arc(cx - 7, cy + 4, 7, 0, Math.PI * 2);
+            ctx.arc(cx + 7, cy + 4, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#7FD15B';
+            ctx.beginPath();
+            ctx.arc(cx - 2, cy - 1, 6, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#7C8594';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 3, 10, 7, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#A8B2C2';
+            ctx.beginPath();
+            ctx.ellipse(cx - 2, cy + 1, 5, 3, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        continue;
+      }
+
+      // Large illustrated props on deep terrain (only on spaced grid cells so they don't crowd)
+      if ((r + c) % 2 !== 0) continue;
+
+      let sprite: HTMLImageElement | null = null;
+      let drawW = 86;
+      let drawH = 96;
+
+      if (theme.decorType === 'forest') {
+        if (h < 35 && tentImg) {
+          sprite = tentImg;
+          drawW = 88;
+          drawH = 70;
+        } else if (h < 165 && oakImg) {
+          sprite = oakImg;
+          drawW = 92;
+          drawH = 98;
+        } else if (h < 285 && pineImg) {
+          sprite = pineImg;
+          drawW = 76;
+          drawH = 104;
+        }
+      } else if (theme.decorType === 'desert' && h < 190 && desertImg) {
+        sprite = desertImg;
+        drawW = 88;
+        drawH = 98;
+      } else if (theme.decorType === 'ice' && h < 220 && iceImg) {
+        sprite = iceImg;
+        drawW = 82;
+        drawH = 100;
+      } else if (theme.decorType === 'volcano' && h < 200 && volcanoImg) {
+        sprite = volcanoImg;
+        drawW = 82;
+        drawH = 96;
+      } else if (theme.decorType === 'space' && h < 170 && spaceImg) {
+        sprite = spaceImg;
+        drawW = 74;
+        drawH = 88;
+      }
+
+      if (sprite) {
+        // Soft ground shadow beneath prop
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 14, drawW * 0.34, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sprite, cx - drawW / 2, cy - drawH + 22, drawW, drawH);
+      }
+    }
+  }
+}
+
+function drawSpecialRoadTiles(
+  ctx: CanvasRenderingContext2D,
+  engine: GameEngine,
+  theme: WorldTheme,
+  startCol: number,
+  endCol: number,
+  startRow: number,
+  endRow: number,
   t: number
 ) {
-  for (let r = 0; r < GRID_ROWS; r++) {
-    for (let c = 0; c < GRID_COLS; c++) {
+  for (let r = startRow; r <= endRow; r++) {
+    for (let c = startCol; c <= endCol; c++) {
       const ch = engine.stage.grid[r][c];
       const tx = c * TILE_SIZE;
       const ty = r * TILE_SIZE;
@@ -156,30 +411,28 @@ function drawSpecialTiles(
       const cy = ty + TILE_SIZE / 2;
 
       if (ch === 'S') {
-        // Safe Start Pad
         ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
-        roundRectPath(ctx, tx + 3, ty + 3, TILE_SIZE - 6, TILE_SIZE - 6, 8);
+        roundRectPath(ctx, tx + 4, ty + 4, TILE_SIZE - 8, TILE_SIZE - 8, 10);
         ctx.fill();
         ctx.strokeStyle = '#3B82F6';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.stroke();
-        ctx.fillStyle = '#2563EB';
-        ctx.font = 'bold 10px Nunito, sans-serif';
+        ctx.fillStyle = '#1D4ED8';
+        ctx.font = '900 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('START', cx, ty + TILE_SIZE - 6);
+        ctx.fillText('START', cx, ty + TILE_SIZE - 7);
       } else if (ch === 'F') {
-        // Turbo Boost Tile
         const pulse = (t * 2.5) % 1;
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
         ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-        ctx.strokeStyle = `rgba(234, 179, 8, ${0.45 + 0.4 * Math.sin(t * 8)})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(217, 119, 6, ${0.55 + 0.4 * Math.sin(t * 8)})`;
+        ctx.lineWidth = 2.5;
         for (let i = -1; i <= 1; i++) {
-          const ox = ((i * 10 + pulse * 10) % 24) - 12;
+          const ox = ((i * 12 + pulse * 12) % 28) - 14;
           ctx.beginPath();
-          ctx.moveTo(cx + ox - 4, cy - 8);
-          ctx.lineTo(cx + ox + 4, cy);
-          ctx.lineTo(cx + ox - 4, cy + 8);
+          ctx.moveTo(cx + ox - 5, cy - 9);
+          ctx.lineTo(cx + ox + 5, cy);
+          ctx.lineTo(cx + ox - 5, cy + 9);
           ctx.stroke();
         }
       } else if (ch === '1' || ch === '2') {
@@ -187,31 +440,45 @@ function drawSpecialTiles(
         const pressed = isA ? engine.switchA : engine.switchB;
         const baseColor = isA ? '#22C55E' : '#38BDF8';
         ctx.fillStyle = '#1E293B';
-        roundRectPath(ctx, tx + 6, ty + 6, TILE_SIZE - 12, TILE_SIZE - 12, 7);
+        roundRectPath(ctx, tx + 7, ty + 7, TILE_SIZE - 14, TILE_SIZE - 14, 9);
         ctx.fill();
         ctx.fillStyle = pressed ? '#64748B' : baseColor;
-        const pad = pressed ? 10 : 8;
-        roundRectPath(ctx, tx + pad, ty + pad, TILE_SIZE - pad * 2, TILE_SIZE - pad * 2, 5);
+        const pad = pressed ? 12 : 9;
+        roundRectPath(ctx, tx + pad, ty + pad, TILE_SIZE - pad * 2, TILE_SIZE - pad * 2, 6);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 13px Nunito, sans-serif';
+        ctx.font = '900 15px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(isA ? 'A' : 'B', cx, cy + 1);
         ctx.textBaseline = 'alphabetic';
-      } else if (ch === 'A' && engine.switchA) {
-        // Retracted open gate floor mark
-        ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
-        ctx.setLineDash([4, 4]);
+      } else if ((ch === 'A' && !engine.switchA) || (ch === 'B' && !engine.switchB)) {
+        const isA = ch === 'A';
+        const color = isA ? '#16A34A' : '#0284C7';
+        const hi = isA ? '#86EFAC' : '#7DD3FC';
+        ctx.fillStyle = '#0F172A';
+        roundRectPath(ctx, tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 4, 8);
+        ctx.fill();
+        ctx.fillStyle = color;
+        roundRectPath(ctx, tx + 5, ty + 5, TILE_SIZE - 10, TILE_SIZE - 10, 6);
+        ctx.fill();
+        ctx.strokeStyle = hi;
         ctx.lineWidth = 2;
-        ctx.strokeRect(tx + 4, ty + 4, TILE_SIZE - 8, TILE_SIZE - 8);
-        ctx.setLineDash([]);
-      } else if (ch === 'B' && engine.switchB) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 16px Nunito, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isA ? 'A' : 'B', cx, cy + 1);
+        ctx.textBaseline = 'alphabetic';
+      } else if ((ch === 'A' && engine.switchA) || (ch === 'B' && engine.switchB)) {
+        ctx.strokeStyle = ch === 'A' ? 'rgba(34, 197, 94, 0.5)' : 'rgba(56, 189, 248, 0.5)';
+        ctx.setLineDash([5, 4]);
         ctx.lineWidth = 2;
-        ctx.strokeRect(tx + 4, ty + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+        ctx.strokeRect(tx + 5, ty + 5, TILE_SIZE - 10, TILE_SIZE - 10);
         ctx.setLineDash([]);
+      } else if (ch === 'X') {
+        drawStaticHazardTile(ctx, tx, ty, theme, t);
       } else if (ch === 'P' || ch === 'Q') {
         const isP = ch === 'P';
         const c1 = isP ? '#A855F7' : '#EC4899';
@@ -219,25 +486,65 @@ function drawSpecialTiles(
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(t * (isP ? 3 : -3));
-        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 17);
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 21);
         grad.addColorStop(0, '#FFFFFF');
         grad.addColorStop(0.5, c1);
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.arc(0, 0, 21, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = c2;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 1.4);
+        ctx.arc(0, 0, 14, 0, Math.PI * 1.45);
         ctx.stroke();
         ctx.restore();
       } else if (ch === 'G') {
         drawGoalPortal(ctx, cx, cy, engine, t);
       }
     }
+  }
+}
+
+function drawStaticHazardTile(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  theme: WorldTheme,
+  t: number
+) {
+  const cx = tx + TILE_SIZE / 2;
+  const cy = ty + TILE_SIZE / 2;
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  roundRectPath(ctx, tx + 4, ty + 4, TILE_SIZE - 8, TILE_SIZE - 8, 8);
+  ctx.fill();
+
+  const spikes = [
+    { x: cx - 10, y: cy - 8 },
+    { x: cx + 10, y: cy - 8 },
+    { x: cx, y: cy + 1 },
+    { x: cx - 10, y: cy + 10 },
+    { x: cx + 10, y: cy + 10 },
+  ];
+  for (const s of spikes) {
+    ctx.fillStyle = theme.hazardColor;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - 8);
+    ctx.lineTo(s.x + 7, s.y + 6);
+    ctx.lineTo(s.x - 7, s.y + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = theme.hazardGlow;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - 6 + Math.sin(t * 6) * 0.5);
+    ctx.lineTo(s.x + 2.5, s.y + 4);
+    ctx.lineTo(s.x - 2.5, s.y + 4);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -255,49 +562,46 @@ function drawGoalPortal(
   ctx.translate(cx, cy);
 
   if (unlocked) {
-    // Vibrant open spinning goal vortex!
     const pulse = 1 + 0.08 * Math.sin(t * 7);
     ctx.scale(pulse, pulse);
 
-    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
     glow.addColorStop(0, '#FFFFFF');
     glow.addColorStop(0.45, '#4ADE80');
     glow.addColorStop(0.8, '#FACC15');
     glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.rotate(t * 3.5);
     ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.arc(0, 0, 13, (i * Math.PI * 2) / 3, (i * Math.PI * 2) / 3 + 1.1);
+      ctx.arc(0, 0, 15, (i * Math.PI * 2) / 3, (i * Math.PI * 2) / 3 + 1.15);
       ctx.stroke();
     }
-
     ctx.rotate(-t * 3.5);
     ctx.fillStyle = '#052E16';
-    ctx.font = '900 10px Nunito, sans-serif';
+    ctx.font = '900 11px Nunito, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GOAL', 0, 0.5);
+    ctx.fillText('GOAL', 0, 1);
   } else {
-    // Sealed Goal with coin counter
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.arc(0, 0, 19, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#94A3B8';
+    ctx.strokeStyle = '#FACC15';
     ctx.lineWidth = 2.5;
-    ctx.setLineDash([4, 3]);
+    ctx.setLineDash([5, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = '#FACC15';
-    ctx.font = '900 11px Nunito, sans-serif';
+    ctx.fillStyle = '#FDE047';
+    ctx.font = '900 12px Nunito, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`🔒${remaining}`, 0, 1);
@@ -306,158 +610,113 @@ function drawGoalPortal(
   ctx.restore();
 }
 
-function drawWallsAndStaticHazards(
+function drawCoins(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
-  theme: WorldTheme,
+  camX: number,
+  camY: number,
   t: number
 ) {
-  for (let r = 0; r < GRID_ROWS; r++) {
-    for (let c = 0; c < GRID_COLS; c++) {
-      const ch = engine.stage.grid[r][c];
-      const tx = c * TILE_SIZE;
-      const ty = r * TILE_SIZE;
+  const coinImg = getSprite('coin');
 
-      if (ch === '#') {
-        // 3D beveled arcade wall block
-        ctx.fillStyle = theme.wallBorder;
-        ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-
-        ctx.fillStyle = theme.wallSide;
-        ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-
-        ctx.fillStyle = theme.wallTop;
-        ctx.fillRect(tx + 2, ty + 2, TILE_SIZE - 4, TILE_SIZE - 8);
-
-        // Top specular rim
-        ctx.fillStyle = theme.wallAccent;
-        ctx.globalAlpha = 0.35;
-        ctx.fillRect(tx + 4, ty + 4, TILE_SIZE - 8, 4);
-        ctx.globalAlpha = 1;
-      } else if ((ch === 'A' && !engine.switchA) || (ch === 'B' && !engine.switchB)) {
-        const isA = ch === 'A';
-        const color = isA ? '#16A34A' : '#0284C7';
-        const hi = isA ? '#86EFAC' : '#7DD3FC';
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
-        ctx.fillStyle = color;
-        roundRectPath(ctx, tx + 3, ty + 3, TILE_SIZE - 6, TILE_SIZE - 6, 5);
-        ctx.fill();
-        ctx.strokeStyle = hi;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 14px Nunito, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(isA ? 'A' : 'B', tx + TILE_SIZE / 2, ty + TILE_SIZE / 2 + 1);
-        ctx.textBaseline = 'alphabetic';
-      } else if (ch === 'X') {
-        drawStaticHazardTile(ctx, tx, ty, theme, t);
-      }
-    }
-  }
-}
-
-function drawStaticHazardTile(
-  ctx: CanvasRenderingContext2D,
-  tx: number,
-  ty: number,
-  theme: WorldTheme,
-  t: number
-) {
-  const cx = tx + TILE_SIZE / 2;
-  const cy = ty + TILE_SIZE / 2;
-
-  if (theme.decorType === 'volcano') {
-    // Glowing bubbling lava pit
-    const pulse = 0.5 + 0.5 * Math.sin(t * 4 + tx * 0.1 + ty * 0.1);
-    ctx.fillStyle = '#B91C1C';
-    ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-    ctx.fillStyle = `rgb(255, ${Math.floor(110 + pulse * 80)}, 15)`;
-    roundRectPath(ctx, tx + 4, ty + 4, TILE_SIZE - 8, TILE_SIZE - 8, 6);
-    ctx.fill();
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(cx - 5, cy - 3 + Math.sin(t * 5 + tx) * 2, 3.2, 0, Math.PI * 2);
-    ctx.arc(cx + 6, cy + 5 + Math.cos(t * 4 + ty) * 2, 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-
-  // Cute sharp hazard spikes/thorns/icicles/plasma
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-  roundRectPath(ctx, tx + 3, ty + 3, TILE_SIZE - 6, TILE_SIZE - 6, 7);
-  ctx.fill();
-
-  const spikes = [
-    { x: cx - 8, y: cy - 7 },
-    { x: cx + 8, y: cy - 7 },
-    { x: cx, y: cy + 1 },
-    { x: cx - 8, y: cy + 9 },
-    { x: cx + 8, y: cy + 9 },
-  ];
-  for (const s of spikes) {
-    ctx.fillStyle = theme.hazardColor;
-    ctx.beginPath();
-    ctx.moveTo(s.x, s.y - 7);
-    ctx.lineTo(s.x + 6, s.y + 5);
-    ctx.lineTo(s.x - 6, s.y + 5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = theme.hazardGlow;
-    ctx.beginPath();
-    ctx.moveTo(s.x, s.y - 5);
-    ctx.lineTo(s.x + 2, s.y + 3);
-    ctx.lineTo(s.x - 2, s.y + 3);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawCoins(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number) {
   for (const coin of engine.coins) {
     if (coin.collected) continue;
-    const bob = Math.sin(t * 5 + coin.id * 1.1) * 3;
-    const spinScale = 0.65 + 0.35 * Math.abs(Math.cos(t * 3.2 + coin.id));
+    if (
+      coin.x < camX - 40 ||
+      coin.x > camX + CANVAS_WIDTH + 40 ||
+      coin.y < camY - 40 ||
+      coin.y > camY + CANVAS_HEIGHT + 40
+    ) {
+      continue;
+    }
 
+    const bob = Math.sin(t * 4.8 + coin.id * 1.1) * 4;
     ctx.save();
     ctx.translate(coin.x, coin.y + bob);
 
     // Shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(0, 13 - bob * 0.5, 8 * spinScale, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 17 - bob * 0.5, 11, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Outer gold glow
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+    // Warm golden aura
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, 19, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spinning coin body
-    ctx.scale(spinScale, 1);
-    ctx.fillStyle = '#F59E0B';
-    ctx.beginPath();
-    ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.arc(0, 0, 8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#FEF9C3';
-    ctx.fillRect(-2, -4.5, 4, 9);
+    if (coinImg) {
+      const sz = 32;
+      ctx.drawImage(coinImg, -sz / 2, -sz / 2, sz, sz);
+    } else {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
 }
 
-function drawDynamicObstacles(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number) {
+function drawGlowingEnergyOrb(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  t: number
+) {
+  // Exact visual homage to the radiant cyan-blue energy orbs in WASD: The Adventure of Tori!
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Soft outer cyan halo
+  const halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.7);
+  halo.addColorStop(0, 'rgba(125, 249, 255, 0.9)');
+  halo.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
+  halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright cyan-white core sphere
+  const core = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 2, 0, 0, r);
+  core.addColorStop(0, '#FFFFFF');
+  core.addColorStop(0.45, '#C7F9FF');
+  core.addColorStop(0.8, '#38BDF8');
+  core.addColorStop(1, '#0284C7');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated crackling electric ring arcs
+  ctx.rotate(t * 5);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 2, a, a + 0.95);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawDynamicObstacles(
+  ctx: CanvasRenderingContext2D,
+  engine: GameEngine,
+  camX: number,
+  camY: number,
+  t: number
+) {
   for (const obs of engine.stage.obstacles) {
     if (obs.type === 'laser') {
       const x1 = obs.x1 * TILE_SIZE;
@@ -469,48 +728,44 @@ function drawDynamicObstacles(ctx: CanvasRenderingContext2D, engine: GameEngine,
       if (lState.state === 'warning') {
         const blink = 0.35 + 0.55 * Math.abs(Math.sin(t * 24));
         ctx.strokeStyle = `rgba(251, 113, 133, ${blink})`;
-        ctx.lineWidth = 3;
-        ctx.setLineDash([7, 6]);
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (lState.state === 'on') {
-        // Outer glow
         ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-        ctx.lineWidth = 14;
+        ctx.lineWidth = 16;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
 
-        // Main beam
         ctx.strokeStyle = obs.color ?? '#FB7185';
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 8;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
 
-        // Hot core
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }
 
-      // Emitter nodes
       for (const [ex, ey] of [
         [x1, y1],
         [x2, y2],
       ]) {
         ctx.fillStyle = '#1E293B';
         ctx.beginPath();
-        ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+        ctx.arc(ex, ey, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle =
           lState.state === 'on'
@@ -519,7 +774,7 @@ function drawDynamicObstacles(ctx: CanvasRenderingContext2D, engine: GameEngine,
               ? '#FACC15'
               : '#64748B';
         ctx.beginPath();
-        ctx.arc(ex, ey, 4, 0, Math.PI * 2);
+        ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (obs.type === 'orbit') {
@@ -527,17 +782,15 @@ function drawDynamicObstacles(ctx: CanvasRenderingContext2D, engine: GameEngine,
       const cy = obs.cy * TILE_SIZE;
       const orbs = evaluateOrbitOrbs(obs, t);
 
-      // Pivot hub
       ctx.fillStyle = '#1E293B';
       ctx.beginPath();
-      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Subtle connecting lines
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.lineWidth = 2;
       for (const orb of orbs) {
         ctx.beginPath();
@@ -546,13 +799,28 @@ function drawDynamicObstacles(ctx: CanvasRenderingContext2D, engine: GameEngine,
         ctx.stroke();
       }
 
-      // Orbs
       for (const orb of orbs) {
-        drawOrbitOrb(ctx, orb.x, orb.y, obs.orbRadius, obs.style, t);
+        if (obs.style === 'orb') {
+          drawGlowingEnergyOrb(ctx, orb.x, orb.y, obs.orbRadius + 2, t);
+        } else {
+          drawOrbitOrb(ctx, orb.x, orb.y, obs.orbRadius, obs.style, t);
+        }
       }
     } else if (obs.type === 'patrol') {
       const pos = evaluatePatrolPosition(obs, t);
-      drawPatrolEnemy(ctx, pos.x, pos.y, obs.radius, obs.style, t);
+      if (
+        pos.x < camX - 60 ||
+        pos.x > camX + CANVAS_WIDTH + 60 ||
+        pos.y < camY - 60 ||
+        pos.y > camY + CANVAS_HEIGHT + 60
+      ) {
+        continue;
+      }
+      if (obs.style === 'orb') {
+        drawGlowingEnergyOrb(ctx, pos.x, pos.y, obs.radius, t);
+      } else {
+        drawPatrolEnemy(ctx, pos.x, pos.y, obs.radius, obs.style, t);
+      }
     }
   }
 }
@@ -569,13 +837,13 @@ function drawOrbitOrb(
   ctx.translate(x, y);
 
   if (style === 'fire') {
-    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r + 4);
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r + 5);
     grad.addColorStop(0, '#FEF08A');
     grad.addColorStop(0.5, '#F97316');
     grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'ice') {
     ctx.rotate(t * 4);
@@ -583,7 +851,7 @@ function drawOrbitOrb(
     ctx.beginPath();
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      ctx.lineTo(Math.cos(a) * (r + 2), Math.sin(a) * (r + 2));
+      ctx.lineTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3));
       ctx.lineTo(Math.cos(a + Math.PI / 4) * (r * 0.55), Math.sin(a + Math.PI / 4) * (r * 0.55));
     }
     ctx.closePath();
@@ -593,22 +861,21 @@ function drawOrbitOrb(
     ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'plasma') {
-    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r + 4);
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r + 5);
     grad.addColorStop(0, '#FFFFFF');
     grad.addColorStop(0.5, '#E879F9');
     grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // spike ball
     ctx.rotate(t * 5);
     ctx.fillStyle = '#DC2626';
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3));
+      ctx.moveTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4));
       ctx.lineTo(Math.cos(a + 0.25) * (r * 0.6), Math.sin(a + 0.25) * (r * 0.6));
       ctx.lineTo(Math.cos(a - 0.25) * (r * 0.6), Math.sin(a - 0.25) * (r * 0.6));
       ctx.closePath();
@@ -634,7 +901,6 @@ function drawPatrolEnemy(
   ctx.save();
   ctx.translate(x, y);
 
-  // Drop shadow
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath();
   ctx.ellipse(0, r * 0.85, r * 0.8, r * 0.35, 0, 0, Math.PI * 2);
@@ -644,7 +910,7 @@ function drawPatrolEnemy(
     ctx.rotate(t * 10);
     ctx.fillStyle = '#E2E8F0';
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     const teeth = 10;
     for (let i = 0; i < teeth * 2; i++) {
@@ -670,18 +936,17 @@ function drawPatrolEnemy(
     ctx.fill();
     ctx.fillStyle = '#C084FC';
     ctx.beginPath();
-    ctx.arc(-3, -4, r * 0.32, 0, Math.PI * 2);
+    ctx.arc(-4, -5, r * 0.32, 0, Math.PI * 2);
     ctx.fill();
-    // Cute angry eyes
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-4.5, -1, 3, 0, Math.PI * 2);
-    ctx.arc(4.5, -1, 3, 0, Math.PI * 2);
+    ctx.arc(-5, -1, 3.2, 0, Math.PI * 2);
+    ctx.arc(5, -1, 3.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.arc(-4.5, -1, 1.5, 0, Math.PI * 2);
-    ctx.arc(4.5, -1, 1.5, 0, Math.PI * 2);
+    ctx.arc(-5, -1, 1.6, 0, Math.PI * 2);
+    ctx.arc(5, -1, 1.6, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'scarab') {
     ctx.fillStyle = '#B45309';
@@ -700,8 +965,8 @@ function drawPatrolEnemy(
     ctx.stroke();
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
-    ctx.arc(-4, -5, 2.3, 0, Math.PI * 2);
-    ctx.arc(4, -5, 2.3, 0, Math.PI * 2);
+    ctx.arc(-4.5, -5.5, 2.5, 0, Math.PI * 2);
+    ctx.arc(4.5, -5.5, 2.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'magma') {
     const pulse = 1 + 0.08 * Math.sin(t * 12);
@@ -716,11 +981,10 @@ function drawPatrolEnemy(
     ctx.fill();
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(-4, -2, 2.5, 0, Math.PI * 2);
-    ctx.arc(4, -2, 2.5, 0, Math.PI * 2);
+    ctx.arc(-4.5, -2, 2.6, 0, Math.PI * 2);
+    ctx.arc(4.5, -2, 2.6, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Cyber / ice drone
     ctx.rotate(t * 3);
     ctx.fillStyle = '#0F172A';
     ctx.strokeStyle = '#38BDF8';
@@ -743,9 +1007,9 @@ function drawTrail(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const tr = engine.trail[i];
     const ratio = (i + 1) / engine.trail.length;
     ctx.fillStyle = tr.color;
-    ctx.globalAlpha = Math.max(0, tr.alpha * 0.38);
+    ctx.globalAlpha = Math.max(0, tr.alpha * 0.32);
     ctx.beginPath();
-    ctx.arc(tr.x, tr.y, PLAYER_VISUAL_RADIUS * 0.65 * ratio, 0, Math.PI * 2);
+    ctx.arc(tr.x, tr.y, 9 * ratio, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -759,16 +1023,17 @@ function drawTori(
 ) {
   const { x, y, dirX, dirY } = engine;
   const r = PLAYER_VISUAL_RADIUS;
+  const toriImg = getSprite('tori');
 
   ctx.save();
   ctx.translate(x, y);
 
-  // Subtle floating 4-way key indicator ring around Tori
+  // Subtle floating 4-way key indicator badges around Tori when active or ready
   const keyOffsets: Record<DirKey, [number, number]> = {
-    W: [0, -24],
-    S: [0, 24],
-    A: [-24, 0],
-    D: [24, 0],
+    W: [0, -34],
+    S: [0, 32],
+    A: [-32, 0],
+    D: [32, 0],
   };
 
   for (const k of ALL_KEYS) {
@@ -780,15 +1045,15 @@ function drawTori(
 
     ctx.save();
     ctx.translate(ox, oy);
-    ctx.fillStyle = active ? color : 'rgba(15, 23, 42, 0.55)';
-    ctx.globalAlpha = active ? 0.95 : 0.65;
-    roundRectPath(ctx, -8, -8, 16, 16, 4);
+    ctx.fillStyle = active ? color : 'rgba(15, 23, 42, 0.65)';
+    ctx.globalAlpha = active ? 0.96 : 0.72;
+    roundRectPath(ctx, -9, -9, 18, 18, 5);
     ctx.fill();
     ctx.strokeStyle = active ? '#FFFFFF' : color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 9px Nunito, sans-serif';
+    ctx.font = '900 10px Nunito, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(k, 0, 0.5);
@@ -800,124 +1065,168 @@ function drawTori(
     const angle = Math.atan2(dirY, dirX);
     ctx.save();
     ctx.rotate(angle);
-    ctx.fillStyle = engine.wallDanger > 0.45 ? '#EF4444' : 'rgba(255, 255, 255, 0.9)';
+    ctx.fillStyle = engine.wallDanger > 0.45 ? '#EF4444' : 'rgba(255, 255, 255, 0.95)';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(r + 8, 0);
-    ctx.lineTo(r + 2, -4.5);
-    ctx.lineTo(r + 2, 4.5);
+    ctx.moveTo(r + 12, 0);
+    ctx.lineTo(r + 4, -5.5);
+    ctx.lineTo(r + 4, 5.5);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.85, r * 0.85, r * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cute fluttering adventurer scarf trailing opposite movement direction
-  const scarfAngle = Math.atan2(-dirY, -dirX);
-  ctx.save();
-  ctx.rotate(scarfAngle);
-  const wave = Math.sin(t * 18) * 3;
-  ctx.fillStyle = '#FF5E6C';
-  ctx.beginPath();
-  ctx.moveTo(4, -4);
-  ctx.quadraticCurveTo(14, wave - 4, 21, wave);
-  ctx.quadraticCurveTo(14, wave + 4, 4, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Squash & stretch bounce while moving
-  const hop = engine.moving ? 1 + 0.08 * Math.sin(t * 18) : 1 + 0.04 * Math.sin(t * 5);
-  ctx.scale(hop, 2 - hop);
-
-  // Outer danger halo if very close to a wall
+  // Danger halo when very close to terrain edge
   if (engine.wallDanger > 0.35) {
     ctx.strokeStyle = `rgba(239, 68, 68, ${engine.wallDanger * 0.85})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Tori body (cute round golden-cream spirit chick)
-  const bodyGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, r);
-  bodyGrad.addColorStop(0, '#FFFDF0');
-  bodyGrad.addColorStop(0.65, '#FFE066');
-  bodyGrad.addColorStop(1, '#F59E0B');
-  ctx.fillStyle = bodyGrad;
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
   ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.ellipse(0, 14, 14, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#78350F';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Animated cute walk hop & waddle tilt
+  const hopY = engine.moving ? -Math.abs(Math.sin(t * 16)) * 5 : Math.sin(t * 4) * 1.5;
+  const tilt = engine.moving ? Math.sin(t * 16) * 0.09 : 0;
 
-  // Cute top hair tuft
-  ctx.fillStyle = '#F59E0B';
-  ctx.beginPath();
-  ctx.ellipse(-2, -r - 1, 4, 2.5, -0.4, 0, Math.PI * 2);
-  ctx.ellipse(3, -r - 1, 3.5, 2, 0.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
+  ctx.translate(0, hopY);
+  ctx.rotate(tilt);
+  if (engine.facingLeft) ctx.scale(-1, 1);
 
-  // Expressive eyes looking in movement direction
-  const lookX = dirX * 3.2;
-  const lookY = dirY * 2.4;
-
-  // Rosy cheeks
-  ctx.fillStyle = 'rgba(255, 94, 108, 0.55)';
-  ctx.beginPath();
-  ctx.ellipse(-6.5 + lookX * 0.4, 3 + lookY * 0.4, 3, 1.8, 0, 0, Math.PI * 2);
-  ctx.ellipse(6.5 + lookX * 0.4, 3 + lookY * 0.4, 3, 1.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (engine.phase === 'cleared') {
-    // Happy ^_^ eyes
-    ctx.strokeStyle = '#1E293B';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(-4.5, -1, 3, Math.PI, 0);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(4.5, -1, 3, Math.PI, 0);
-    ctx.stroke();
+  if (toriImg) {
+    const drawW = 42;
+    const drawH = 48;
+    ctx.drawImage(toriImg, -drawW / 2, -drawH / 2 - 4, drawW, drawH);
   } else {
-    // Cute sparkling eyes
-    const eyeR = engine.wallDanger > 0.55 ? 3.5 : 2.9;
-    ctx.fillStyle = '#1E293B';
+    ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.arc(-4.5 + lookX, -1.5 + lookY, eyeR, 0, Math.PI * 2);
-    ctx.arc(4.5 + lookX, -1.5 + lookY, eyeR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eye highlights
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(-5.3 + lookX, -2.5 + lookY, 1.1, 0, Math.PI * 2);
-    ctx.arc(3.7 + lookX, -2.5 + lookY, 1.1, 0, Math.PI * 2);
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 
-  // Tiny cute beak/mouth
-  ctx.fillStyle = '#EA580C';
-  ctx.beginPath();
-  ctx.moveTo(lookX * 0.8, 1.2 + lookY * 0.6);
-  ctx.lineTo(lookX * 0.8 - 2.5, 4 + lookY * 0.6);
-  ctx.lineTo(lookX * 0.8 + 2.5, 4 + lookY * 0.6);
-  ctx.closePath();
-  ctx.fill();
-
-  // Key conflict warning sparks!
   if (engine.conflictAxis !== 'none') {
     ctx.fillStyle = '#FACC15';
-    ctx.font = '900 11px Nunito, sans-serif';
+    ctx.font = '900 12px Nunito, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('⚡충돌!', 0, -r - 12);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('⚡충돌!', 0, -32);
+    ctx.fillText('⚡충돌!', 0, -32);
   }
+
+  ctx.restore();
+}
+
+function drawAtmosphere(ctx: CanvasRenderingContext2D, theme: WorldTheme, t: number) {
+  // Diagonal warm sunlight god-rays (just like the reference screenshot!)
+  ctx.save();
+  ctx.fillStyle = theme.sunbeamColor;
+  const drift = Math.sin(t * 0.4) * 18;
+  const beams = [
+    { x: 110 + drift, w: 95 },
+    { x: 350 - drift * 0.6, w: 130 },
+    { x: 640 + drift * 0.8, w: 85 },
+    { x: 840 - drift * 0.5, w: 70 },
+  ];
+  for (const b of beams) {
+    ctx.beginPath();
+    ctx.moveTo(b.x, 0);
+    ctx.lineTo(b.x + b.w, 0);
+    ctx.lineTo(b.x + b.w + 260, CANVAS_HEIGHT);
+    ctx.lineTo(b.x + 260, CANVAS_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  engine: GameEngine,
+  theme: WorldTheme,
+  t: number
+) {
+  const maxW = 166;
+  const maxH = 108;
+  const scale = Math.min(maxW / engine.cols, maxH / engine.rows);
+  const mw = Math.round(engine.cols * scale);
+  const mh = Math.round(engine.rows * scale);
+  const pad = 7;
+  const x0 = CANVAS_WIDTH - mw - pad * 2 - 12;
+  const y0 = 12;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  roundRectPath(ctx, x0, y0, mw + pad * 2, mh + pad * 2, 12);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const ox = x0 + pad;
+  const oy = y0 + pad;
+
+  // Draw carved road silhouette
+  ctx.fillStyle = theme.roadBase;
+  for (let r = 0; r < engine.rows; r++) {
+    const row = engine.stage.grid[r];
+    for (let c = 0; c < engine.cols; c++) {
+      if (row[c] !== '#') {
+        ctx.fillRect(ox + c * scale, oy + r * scale, Math.ceil(scale), Math.ceil(scale));
+      }
+    }
+  }
+
+  // Remaining coins
+  ctx.fillStyle = '#FDE047';
+  for (const coin of engine.coins) {
+    if (coin.collected) continue;
+    ctx.beginPath();
+    ctx.arc(ox + (coin.x / TILE_SIZE) * scale, oy + (coin.y / TILE_SIZE) * scale, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Goal marker
+  ctx.fillStyle = engine.allCoinsCollected() ? '#4ADE80' : '#F97316';
+  ctx.beginPath();
+  ctx.arc(
+    ox + (engine.goalPos.x / TILE_SIZE) * scale,
+    oy + (engine.goalPos.y / TILE_SIZE) * scale,
+    3.2,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  // Current camera viewport box
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(
+    ox + (engine.camX / TILE_SIZE) * scale,
+    oy + (engine.camY / TILE_SIZE) * scale,
+    (CANVAS_WIDTH / TILE_SIZE) * scale,
+    (CANVAS_HEIGHT / TILE_SIZE) * scale
+  );
+
+  // Tori live dot
+  const pulse = 2.8 + 0.9 * Math.sin(t * 9);
+  ctx.fillStyle = '#FF5E6C';
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(ox + (engine.x / TILE_SIZE) * scale, oy + (engine.y / TILE_SIZE) * scale, pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -965,9 +1274,9 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '900 15px Jua, Nunito, sans-serif';
+    ctx.font = '900 16px Jua, Nunito, sans-serif';
     ctx.textAlign = 'center';
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.lineWidth = 4;
     ctx.strokeText(ft.text, ft.x, ft.y);
     ctx.fillStyle = ft.color;
@@ -977,13 +1286,13 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
 }
 
 function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number) {
-  const pulse = 0.85 + 0.15 * Math.sin(t * 5);
+  const pulse = 0.88 + 0.12 * Math.sin(t * 5);
   ctx.save();
   ctx.globalAlpha = pulse;
-  const bx = CANVAS_WIDTH / 2;
-  const by = 46;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  roundRectPath(ctx, bx - 175, by - 20, 350, 38, 19);
+  const bx = CANVAS_WIDTH / 2 - 40;
+  const by = 38;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+  roundRectPath(ctx, bx - 185, by - 19, 370, 38, 19);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
   ctx.lineWidth = 1.5;
@@ -993,16 +1302,15 @@ function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine, t: numb
   ctx.font = '700 15px Jua, Nunito, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('방향키(W A S D)를 누르면 즉시 출발! (정지 불가)', bx, by - 1);
+  ctx.fillText('방향키(W A S D)를 누르면 즉시 출발! (정지 불가)', bx, by);
   ctx.restore();
 
-  // Also show stage tip at bottom if present
   if (engine.stage.tip) {
     ctx.save();
-    ctx.font = '600 13px Nunito, sans-serif';
+    ctx.font = '700 13px Nunito, sans-serif';
     const tipText = `💡 ${engine.stage.tip}`;
     const pillW = Math.min(CANVAS_WIDTH - 48, Math.max(360, ctx.measureText(tipText).width + 38));
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
     roundRectPath(ctx, CANVAS_WIDTH / 2 - pillW / 2, CANVAS_HEIGHT - 44, pillW, 30, 15);
     ctx.fill();
     ctx.fillStyle = '#FDE047';

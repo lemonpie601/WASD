@@ -20,7 +20,7 @@ export interface PlayerInfo {
 }
 
 export const PLAYER_PALETTE = [
-  { color: '#FF5E6C', accent: '#FFE0E3', label: 'P1', avatar: '🐥' },
+  { color: '#FF5E6C', accent: '#FFE0E3', label: 'P1', avatar: '🐿️' },
   { color: '#3B9EFF', accent: '#DCF0FF', label: 'P2', avatar: '🐸' },
   { color: '#2AC769', accent: '#D8FBE5', label: 'P3', avatar: '🐱' },
   { color: '#FFAF24', accent: '#FFF1D1', label: 'P4', avatar: '🦊' },
@@ -31,7 +31,7 @@ export interface PatrolObstacle {
   waypoints: Array<{ x: number; y: number }>; // in tile coordinates (center of tile = col + 0.5)
   speed: number; // tiles per second
   radius: number; // in pixels
-  style: 'slime' | 'saw' | 'scarab' | 'drone' | 'magma';
+  style: 'orb' | 'slime' | 'saw' | 'scarab' | 'drone' | 'magma';
   phase?: number; // initial offset 0..1
   loop?: boolean; // loop vs ping-pong
 }
@@ -40,12 +40,12 @@ export interface OrbitObstacle {
   type: 'orbit';
   cx: number; // tile x
   cy: number; // tile y
-  radii: number[]; // list of radii in tiles for each orb (e.g. [1, 2, 3] for firebar)
+  radii: number[]; // list of radii in tiles for each orb
   angularSpeed: number; // radians per second
   phase?: number;
   orbRadius: number; // px
-  style: 'fire' | 'ice' | 'plasma' | 'spike';
-  arms?: number; // number of symmetric arms (default 1)
+  style: 'fire' | 'ice' | 'plasma' | 'spike' | 'orb';
+  arms?: number;
 }
 
 export interface LaserObstacle {
@@ -54,9 +54,9 @@ export interface LaserObstacle {
   y1: number;
   x2: number;
   y2: number;
-  period: number; // total cycle seconds
-  onDuration: number; // active deadly seconds
-  phase?: number; // seconds offset
+  period: number;
+  onDuration: number;
+  phase?: number;
   color?: string;
 }
 
@@ -71,7 +71,7 @@ export interface StageDefinition {
   subtitle: string;
   speed: number; // pixels per second (base speed)
   parTime: number; // seconds for 3-star speed rating
-  grid: string[]; // 15 rows x 24 cols
+  grid: string[]; // variable rows x cols (large scrolling maps!)
   obstacles: DynamicObstacle[];
   tip?: string;
 }
@@ -84,14 +84,20 @@ export interface WorldTheme {
   description: string;
   badgeColor: string;
   bgGradient: [string, string];
-  floorLight: string;
-  floorDark: string;
-  wallTop: string;
-  wallSide: string;
-  wallBorder: string;
-  wallAccent: string;
+  // Outer deadly terrain ('#')
+  terrainBase: string;
+  terrainAlt: string;
+  terrainPatch: string;
+  terrainEdge: string;
+  // Safe carved road ('.')
+  roadBase: string;
+  roadAlt: string;
+  roadLip: string;
+  roadPebble: string;
+  // Hazards & atmosphere
   hazardColor: string;
   hazardGlow: string;
+  sunbeamColor: string;
   decorType: 'forest' | 'desert' | 'ice' | 'volcano' | 'space';
 }
 
@@ -150,7 +156,7 @@ export interface NetworkStateSnapshot {
   simTime: number;
   stageTime: number;
   deaths: number;
-  collectedCoins: number[]; // indices
+  collectedCoins: number[];
   switchA: boolean;
   switchB: boolean;
   activeKeys: DirKey[];
@@ -173,7 +179,13 @@ export type NetMessage =
     }
   | { type: 'input'; playerId: string; key: DirKey; down: boolean }
   | { type: 'state'; snapshot: NetworkStateSnapshot }
-  | { type: 'event'; kind: 'coin' | 'death' | 'clear' | 'switch' | 'portal' | 'start' | 'shuffle'; x?: number; y?: number; reason?: string }
+  | {
+      type: 'event';
+      kind: 'coin' | 'death' | 'clear' | 'switch' | 'portal' | 'start' | 'shuffle';
+      x?: number;
+      y?: number;
+      reason?: string;
+    }
   | { type: 'emote'; playerId: string; text: string }
   | { type: 'request_restart' }
   | { type: 'kick'; reason: string };

@@ -11,13 +11,11 @@ import {
   Vec2,
 } from './types';
 
-export const TILE_SIZE = 40;
-export const GRID_COLS = 24;
-export const GRID_ROWS = 15;
-export const CANVAS_WIDTH = GRID_COLS * TILE_SIZE; // 960
-export const CANVAS_HEIGHT = GRID_ROWS * TILE_SIZE; // 600
-export const PLAYER_VISUAL_RADIUS = 14;
-export const PLAYER_HITBOX_RADIUS = 10.5;
+export const TILE_SIZE = 48;
+export const CANVAS_WIDTH = 960;
+export const CANVAS_HEIGHT = 600;
+export const PLAYER_VISUAL_RADIUS = 18;
+export const PLAYER_HITBOX_RADIUS = 12;
 const DIAGONAL_GRACE_SECONDS = 0.078;
 const RESPAWN_DELAY_SECONDS = 0.78;
 const PORTAL_COOLDOWN_SECONDS = 0.65;
@@ -166,6 +164,16 @@ export class GameEngine {
   stageIdx: number;
   phase: PlayPhase = 'ready';
 
+  // Dynamic map dimensions
+  cols = 42;
+  rows = 26;
+  worldWidth = 42 * TILE_SIZE;
+  worldHeight = 26 * TILE_SIZE;
+
+  // Smooth scrolling camera (top-left of viewport in world px)
+  camX = 0;
+  camY = 0;
+
   // Player kinematics
   x = 0;
   y = 0;
@@ -173,6 +181,7 @@ export class GameEngine {
   goalPos: Vec2 = { x: 0, y: 0 };
   dirX = 1;
   dirY = 0;
+  facingLeft = false;
   moving = false;
   speedMultiplier = 1.0;
   speedBoost = 1.0;
@@ -208,7 +217,7 @@ export class GameEngine {
   floatingTexts: FloatingText[] = [];
   trail: Array<{ x: number; y: number; alpha: number; color: string }> = [];
   private trailTimer = 0;
-  wallDanger = 0; // 0..1 proximity warning
+  wallDanger = 0;
 
   callbacks: EngineCallbacks;
 
@@ -222,6 +231,11 @@ export class GameEngine {
   loadStage(stage: StageDefinition, stageIdx: number, resetDeaths = true): void {
     this.stage = stage;
     this.stageIdx = stageIdx;
+    this.rows = stage.grid.length;
+    this.cols = stage.grid[0]?.length ?? 40;
+    this.worldWidth = this.cols * TILE_SIZE;
+    this.worldHeight = this.rows * TILE_SIZE;
+
     if (resetDeaths) {
       this.deaths = 0;
     }
@@ -238,9 +252,9 @@ export class GameEngine {
     const qList: Vec2[] = [];
 
     let coinId = 0;
-    for (let r = 0; r < GRID_ROWS; r++) {
+    for (let r = 0; r < this.rows; r++) {
       const row = this.stage.grid[r];
-      for (let c = 0; c < GRID_COLS; c++) {
+      for (let c = 0; c < this.cols; c++) {
         const ch = row[c];
         const cx = (c + 0.5) * TILE_SIZE;
         const cy = (r + 0.5) * TILE_SIZE;
@@ -265,6 +279,7 @@ export class GameEngine {
     this.y = this.startPos.y;
     this.dirX = 1;
     this.dirY = 0;
+    this.facingLeft = false;
     this.moving = false;
     this.stageTime = 0;
     this.respawnTimer = 0;
@@ -279,11 +294,34 @@ export class GameEngine {
     this.wallDanger = 0;
     this.trail = [];
     for (const c of this.coins) c.collected = false;
+    this.snapCameraToPlayer();
     this.callbacks.onRespawn?.();
   }
 
+  snapCameraToPlayer(): void {
+    const maxCamX = Math.max(0, this.worldWidth - CANVAS_WIDTH);
+    const maxCamY = Math.max(0, this.worldHeight - CANVAS_HEIGHT);
+    this.camX = Math.max(0, Math.min(maxCamX, this.x - CANVAS_WIDTH / 2));
+    this.camY = Math.max(0, Math.min(maxCamY, this.y - CANVAS_HEIGHT / 2));
+  }
+
+  updateCamera(dt: number): void {
+    const maxCamX = Math.max(0, this.worldWidth - CANVAS_WIDTH);
+    const maxCamY = Math.max(0, this.worldHeight - CANVAS_HEIGHT);
+
+    // Subtle look-ahead in movement direction so upcoming turns & orbs are clearly visible!
+    const lookX = this.moving ? this.dirX * 64 : 0;
+    const lookY = this.moving ? this.dirY * 42 : 0;
+
+    const targetX = Math.max(0, Math.min(maxCamX, this.x + lookX - CANVAS_WIDTH / 2));
+    const targetY = Math.max(0, Math.min(maxCamY, this.y + lookY - CANVAS_HEIGHT / 2));
+
+    const smooth = 1 - Math.exp(-7.5 * dt);
+    this.camX += (targetX - this.camX) * smooth;
+    this.camY += (targetY - this.camY) * smooth;
+  }
+
   setHeldKeys(keys: Set<DirKey>): void {
-    // Detect if a brand new key was pressed (cancels diagonal release grace immediately!)
     let newlyPressed = false;
     for (const k of keys) {
       if (!this.heldKeys.has(k)) {
@@ -297,17 +335,17 @@ export class GameEngine {
     if (newlyPressed) {
       this.diagonalGraceTimer = 0;
     } else if (this.wasHoldingTwoAxes && keys.size === 1 && prevCount >= 2) {
-      // Transitioned from diagonal (2+ keys) to 1 key via release: start tiny grace window
       this.diagonalGraceTimer = DIAGONAL_GRACE_SECONDS;
     }
 
-    // Immediate launch if waiting in 'ready'
     if (this.phase === 'ready' && this.heldKeys.size > 0) {
       const { dx, dy } = this.computeDesiredAxes();
       if (dx !== 0 || dy !== 0) {
         const len = Math.hypot(dx, dy);
         this.dirX = dx / len;
         this.dirY = dy / len;
+        if (this.dirX < -0.1) this.facingLeft = true;
+        else if (this.dirX > 0.1) this.facingLeft = false;
         this.moving = true;
         this.phase = 'playing';
         this.wasHoldingTwoAxes = dx !== 0 && dy !== 0;
@@ -350,6 +388,7 @@ export class GameEngine {
     this.simTime += clampedDt;
 
     this.updateVisuals(clampedDt);
+    this.updateCamera(clampedDt);
 
     if (this.phase === 'dead') {
       this.respawnTimer -= clampedDt;
@@ -364,13 +403,14 @@ export class GameEngine {
     }
 
     if (this.phase === 'ready') {
-      // Allow immediate launch if keys are already held after respawn
       if (this.heldKeys.size > 0) {
         const { dx, dy } = this.computeDesiredAxes();
         if (dx !== 0 || dy !== 0) {
           const len = Math.hypot(dx, dy);
           this.dirX = dx / len;
           this.dirY = dy / len;
+          if (this.dirX < -0.1) this.facingLeft = true;
+          else if (this.dirX > 0.1) this.facingLeft = false;
           this.moving = true;
           this.phase = 'playing';
           this.wasHoldingTwoAxes = dx !== 0 && dy !== 0;
@@ -385,7 +425,6 @@ export class GameEngine {
     this.stageTime += clampedDt;
     if (this.portalCooldown > 0) this.portalCooldown = Math.max(0, this.portalCooldown - clampedDt);
 
-    // Update direction from 8-way input (never stops!)
     const { dx, dy } = this.computeDesiredAxes();
     if (this.diagonalGraceTimer > 0) {
       this.diagonalGraceTimer -= clampedDt;
@@ -401,29 +440,28 @@ export class GameEngine {
         if (dot < 0.99) {
           this.dirX = ndx;
           this.dirY = ndy;
+          if (ndx < -0.1) this.facingLeft = true;
+          else if (ndx > 0.1) this.facingLeft = false;
           this.callbacks.onTurn?.();
         }
         this.wasHoldingTwoAxes = bothAxes;
       }
     } else {
-      // No keys held (or keys cancel): keep gliding in last direction!
       this.wasHoldingTwoAxes = false;
       this.diagonalGraceTimer = 0;
     }
 
-    // Check turbo floor speed boost
     const col = Math.floor(this.x / TILE_SIZE);
     const row = Math.floor(this.y / TILE_SIZE);
     const onTurbo =
       row >= 0 &&
-      row < GRID_ROWS &&
+      row < this.rows &&
       col >= 0 &&
-      col < GRID_COLS &&
+      col < this.cols &&
       this.stage.grid[row][col] === 'F';
     const targetBoost = onTurbo ? 1.32 : 1.0;
     this.speedBoost += (targetBoost - this.speedBoost) * Math.min(1, clampedDt * 10);
 
-    // Sub-stepped continuous movement so collisions are crisp & tunnel-free
     const totalMove = this.stage.speed * this.speedMultiplier * this.speedBoost * clampedDt;
     const steps = Math.max(1, Math.ceil(totalMove / 3.5));
     const stepMove = totalMove / steps;
@@ -437,27 +475,23 @@ export class GameEngine {
       if (this.phase !== 'playing') return;
     }
 
-    // Check dynamic obstacles (patrols, orbits, lasers)
     if (this.checkDynamicObstacles()) return;
-
-    // Update wall proximity tension indicator
     this.wallDanger = this.computeWallDanger();
 
-    // Emit movement trail
     this.trailTimer += clampedDt;
-    if (this.trailTimer >= 0.022) {
+    if (this.trailTimer >= 0.028) {
       this.trailTimer = 0;
-      this.trail.push({ x: this.x, y: this.y, alpha: 0.72, color: trailColor });
-      if (this.trail.length > 18) this.trail.shift();
+      this.trail.push({ x: this.x, y: this.y + 8, alpha: 0.65, color: trailColor });
+      if (this.trail.length > 16) this.trail.shift();
     }
   }
 
   private checkWallOrTileHazard(): boolean {
     const r = PLAYER_HITBOX_RADIUS;
     const minCol = Math.max(0, Math.floor((this.x - r - 2) / TILE_SIZE));
-    const maxCol = Math.min(GRID_COLS - 1, Math.floor((this.x + r + 2) / TILE_SIZE));
+    const maxCol = Math.min(this.cols - 1, Math.floor((this.x + r + 2) / TILE_SIZE));
     const minRow = Math.max(0, Math.floor((this.y - r - 2) / TILE_SIZE));
-    const maxRow = Math.min(GRID_ROWS - 1, Math.floor((this.y + r + 2) / TILE_SIZE));
+    const maxRow = Math.min(this.rows - 1, Math.floor((this.y + r + 2) / TILE_SIZE));
 
     for (let row = minRow; row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
@@ -467,7 +501,7 @@ export class GameEngine {
 
         if (ch === '#') {
           if (circleIntersectsRect(this.x, this.y, r, tx, ty, TILE_SIZE, TILE_SIZE)) {
-            this.triggerDeath('벽에 부딪힘!');
+            this.triggerDeath('길 밖으로 이탈!');
             return true;
           }
         } else if (ch === 'A' && !this.switchA) {
@@ -481,8 +515,7 @@ export class GameEngine {
             return true;
           }
         } else if (ch === 'X') {
-          // Slightly inset hazard hitbox for crisp visual fairness
-          const inset = 5;
+          const inset = 6;
           if (
             circleIntersectsRect(
               this.x,
@@ -511,15 +544,17 @@ export class GameEngine {
         const hitDist = pr + obs.radius * 0.85;
         if ((this.x - pos.x) ** 2 + (this.y - pos.y) ** 2 < hitDist * hitDist) {
           const label =
-            obs.style === 'saw'
-              ? '회전 톱날에 스침!'
-              : obs.style === 'slime'
-                ? '슬라임과 충돌!'
-                : obs.style === 'scarab'
-                  ? '수호 풍뎅이와 충돌!'
-                  : obs.style === 'magma'
-                    ? '마그마 구체에 피격!'
-                    : '드론과 충돌!';
+            obs.style === 'orb'
+              ? '에너지 구체에 피격!'
+              : obs.style === 'saw'
+                ? '회전 톱날에 스침!'
+                : obs.style === 'slime'
+                  ? '슬라임과 충돌!'
+                  : obs.style === 'scarab'
+                    ? '수호 풍뎅이와 충돌!'
+                    : obs.style === 'magma'
+                      ? '마그마 구체에 피격!'
+                      : '드론과 충돌!';
           this.triggerDeath(label);
           return true;
         }
@@ -536,7 +571,9 @@ export class GameEngine {
                   ? '수정 회전자에 충돌!'
                   : obs.style === 'plasma'
                     ? '플라즈마 궤도에 피격!'
-                    : '회전 가시에 충돌!';
+                    : obs.style === 'orb'
+                      ? '회전 에너지 구체에 피격!'
+                      : '회전 가시에 충돌!';
             this.triggerDeath(label);
             return true;
           }
@@ -564,32 +601,30 @@ export class GameEngine {
   }
 
   private checkPickupsAndInteractions(): void {
-    // Coins
-    const coinDistSq = 23 * 23;
+    const coinDistSq = 28 * 28;
     for (const coin of this.coins) {
       if (coin.collected) continue;
       if ((this.x - coin.x) ** 2 + (this.y - coin.y) ** 2 <= coinDistSq) {
         coin.collected = true;
         const collected = this.getCollectedCount();
-        this.spawnBurst(coin.x, coin.y, '#FFD700', 12);
-        this.addFloatingText(coin.x, coin.y - 10, `${collected}/${this.coins.length}`, '#FFE066');
+        this.spawnBurst(coin.x, coin.y, '#FFD700', 14);
+        this.addFloatingText(coin.x, coin.y - 12, `${collected}/${this.coins.length}`, '#FFE066');
         this.callbacks.onCoin?.(coin.x, coin.y, collected, this.coins.length);
 
         if (collected === this.coins.length) {
           this.spawnRing(this.goalPos.x, this.goalPos.y, '#4ADE80');
-          this.addFloatingText(this.goalPos.x, this.goalPos.y - 22, '골인 개방!', '#86EFAC');
+          this.addFloatingText(this.x, this.y - 30, '골인 개방!', '#86EFAC');
           this.callbacks.onGoalUnlock?.(this.goalPos.x, this.goalPos.y);
         }
       }
     }
 
-    // Switches
     if (!this.switchA) {
       for (const sw of this.switchAPos) {
-        if ((this.x - sw.x) ** 2 + (this.y - sw.y) ** 2 <= 21 * 21) {
+        if ((this.x - sw.x) ** 2 + (this.y - sw.y) ** 2 <= 25 * 25) {
           this.switchA = true;
-          this.spawnBurst(sw.x, sw.y, '#4ADE80', 16);
-          this.addFloatingText(sw.x, sw.y - 14, 'A 문 열림!', '#4ADE80');
+          this.spawnBurst(sw.x, sw.y, '#4ADE80', 18);
+          this.addFloatingText(sw.x, sw.y - 16, 'A 문 열림!', '#4ADE80');
           this.callbacks.onSwitch?.('A', sw.x, sw.y);
           break;
         }
@@ -597,37 +632,38 @@ export class GameEngine {
     }
     if (!this.switchB) {
       for (const sw of this.switchBPos) {
-        if ((this.x - sw.x) ** 2 + (this.y - sw.y) ** 2 <= 21 * 21) {
+        if ((this.x - sw.x) ** 2 + (this.y - sw.y) ** 2 <= 25 * 25) {
           this.switchB = true;
-          this.spawnBurst(sw.x, sw.y, '#38BDF8', 16);
-          this.addFloatingText(sw.x, sw.y - 14, 'B 문 열림!', '#38BDF8');
+          this.spawnBurst(sw.x, sw.y, '#38BDF8', 18);
+          this.addFloatingText(sw.x, sw.y - 16, 'B 문 열림!', '#38BDF8');
           this.callbacks.onSwitch?.('B', sw.x, sw.y);
           break;
         }
       }
     }
 
-    // Portals
     if (this.portalCooldown <= 0) {
       const checkPortal = (pair: PortalPair | null, color: string) => {
         if (!pair) return false;
-        if ((this.x - pair.a.x) ** 2 + (this.y - pair.a.y) ** 2 <= 17 * 17) {
+        if ((this.x - pair.a.x) ** 2 + (this.y - pair.a.y) ** 2 <= 21 * 21) {
           this.x = pair.b.x;
           this.y = pair.b.y;
           this.portalCooldown = PORTAL_COOLDOWN_SECONDS;
           this.portalFlash = 1.0;
           this.trail = [];
+          this.snapCameraToPlayer();
           this.spawnBurst(pair.a.x, pair.a.y, color, 14);
           this.spawnBurst(pair.b.x, pair.b.y, color, 18);
           this.callbacks.onPortal?.(pair.b.x, pair.b.y);
           return true;
         }
-        if ((this.x - pair.b.x) ** 2 + (this.y - pair.b.y) ** 2 <= 17 * 17) {
+        if ((this.x - pair.b.x) ** 2 + (this.y - pair.b.y) ** 2 <= 21 * 21) {
           this.x = pair.a.x;
           this.y = pair.a.y;
           this.portalCooldown = PORTAL_COOLDOWN_SECONDS;
           this.portalFlash = 1.0;
           this.trail = [];
+          this.snapCameraToPlayer();
           this.spawnBurst(pair.b.x, pair.b.y, color, 14);
           this.spawnBurst(pair.a.x, pair.a.y, color, 18);
           this.callbacks.onPortal?.(pair.a.x, pair.a.y);
@@ -640,9 +676,8 @@ export class GameEngine {
       }
     }
 
-    // Goal
     if (this.allCoinsCollected()) {
-      if ((this.x - this.goalPos.x) ** 2 + (this.y - this.goalPos.y) ** 2 <= 22 * 22) {
+      if ((this.x - this.goalPos.x) ** 2 + (this.y - this.goalPos.y) ** 2 <= 26 * 26) {
         this.phase = 'cleared';
         this.moving = false;
         this.spawnConfetti(this.goalPos.x, this.goalPos.y);
@@ -655,8 +690,8 @@ export class GameEngine {
     const col = Math.floor(this.x / TILE_SIZE);
     const row = Math.floor(this.y / TILE_SIZE);
     let minGap = 999;
-    for (let r = Math.max(0, row - 1); r <= Math.min(GRID_ROWS - 1, row + 1); r++) {
-      for (let c = Math.max(0, col - 1); c <= Math.min(GRID_COLS - 1, col + 1); c++) {
+    for (let r = Math.max(0, row - 1); r <= Math.min(this.rows - 1, row + 1); r++) {
+      for (let c = Math.max(0, col - 1); c <= Math.min(this.cols - 1, col + 1); c++) {
         const ch = this.stage.grid[r][c];
         const deadly =
           ch === '#' ||
@@ -672,8 +707,8 @@ export class GameEngine {
         if (d < minGap) minGap = d;
       }
     }
-    if (minGap > 18) return 0;
-    return Math.max(0, Math.min(1, 1 - minGap / 18));
+    if (minGap > 20) return 0;
+    return Math.max(0, Math.min(1, 1 - minGap / 20));
   }
 
   triggerDeath(reason: string): void {
@@ -687,7 +722,7 @@ export class GameEngine {
     this.shakeMagnitude = 8;
     this.spawnBurst(this.x, this.y, '#FF5E6C', 24);
     this.spawnBurst(this.x, this.y, '#FFE066', 12);
-    this.addFloatingText(this.x, this.y - 16, reason, '#FF8A94');
+    this.addFloatingText(this.x, this.y - 18, reason, '#FF8A94');
     this.callbacks.onDeath?.(this.x, this.y, reason, this.deaths);
   }
 
@@ -703,7 +738,7 @@ export class GameEngine {
         vy: Math.sin(angle) * speed,
         life: maxLife,
         maxLife,
-        size: 3 + Math.random() * 4.5,
+        size: 3.5 + Math.random() * 4.5,
         color,
         shape: i % 3 === 0 ? 'star' : 'circle',
       });
@@ -718,7 +753,7 @@ export class GameEngine {
       vy: 0,
       life: 0.55,
       maxLife: 0.55,
-      size: 14,
+      size: 16,
       color,
       shape: 'ring',
     });
@@ -767,7 +802,7 @@ export class GameEngine {
         continue;
       }
       if (p.shape === 'ring') {
-        p.size += dt * 115;
+        p.size += dt * 120;
       } else {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -814,16 +849,18 @@ export class GameEngine {
 
   applySnapshot(snap: NetworkStateSnapshot, trailColor = '#FFCC33'): void {
     const dist = Math.hypot(snap.x - this.x, snap.y - this.y);
-    if (dist > 80 || snap.phase === 'ready') {
+    if (dist > 100 || snap.phase === 'ready') {
       this.x = snap.x;
       this.y = snap.y;
+      this.snapCameraToPlayer();
     } else {
-      // Smooth blend toward authoritative host position
       this.x += (snap.x - this.x) * 0.55;
       this.y += (snap.y - this.y) * 0.55;
     }
     this.dirX = snap.dirX;
     this.dirY = snap.dirY;
+    if (snap.dirX < -0.1) this.facingLeft = true;
+    else if (snap.dirX > 0.1) this.facingLeft = false;
     this.moving = snap.moving;
     this.phase = snap.phase;
     this.simTime = snap.simTime;
@@ -845,7 +882,7 @@ export class GameEngine {
     }
 
     if (this.phase === 'playing' && dist > 1) {
-      this.trail.push({ x: this.x, y: this.y, alpha: 0.65, color: trailColor });
+      this.trail.push({ x: this.x, y: this.y + 8, alpha: 0.65, color: trailColor });
       if (this.trail.length > 16) this.trail.shift();
     }
     this.wallDanger = this.phase === 'playing' ? this.computeWallDanger() : 0;

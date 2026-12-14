@@ -5,6 +5,7 @@ import { StageSelectModal } from './components/StageSelectModal';
 import { GameEngine } from './game/engine';
 import { distributeRandomKeys, getKeyOwner } from './game/keys';
 import { sound } from './game/sound';
+import { preloadSprites } from './game/sprites';
 import { STAGES } from './game/stages';
 import {
   loadNickname,
@@ -295,6 +296,11 @@ export const App: React.FC = () => {
       },
     };
   }, [shufflePlayersNow]);
+
+  // Preload 2D sprites on mount
+  useEffect(() => {
+    preloadSprites();
+  }, []);
 
   // Sync engine speed multiplier
   useEffect(() => {
@@ -667,9 +673,10 @@ export const App: React.FC = () => {
           });
         }
       }
+    // Guest runs lightweight visual particles, floating text & smooth camera follow
     } else {
-      // Guest only runs lightweight visual particles & floating text locally
       engine.updateVisuals(dt);
+      engine.updateCamera(dt);
     }
 
     hudSyncAccumRef.current += dt;

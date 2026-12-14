@@ -106,7 +106,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       {/* Hero Banner */}
       <div className="hero-header">
         <div className="hero-brand">
-          <div className="tori-logo-badge">🐥</div>
+          <div className="tori-logo-badge">
+            <img
+              src="/assets/tori.png"
+              alt="토리"
+              style={{ width: 52, height: 56, objectFit: 'contain' }}
+            />
+          </div>
           <div>
             <h1 className="hero-title font-display">WASD : 토리의 모험</h1>
             <p className="hero-sub">
