@@ -332,13 +332,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
             <div>
               <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Gauge size={14} /> 이동 속도 배율
+                <Gauge size={14} /> 난이도 & 이동 속도
               </label>
-              <div className="rules-bar">
+              <div className="rules-bar rules-bar-4">
                 {[
-                  [0.85, '0.85x 천천히'],
-                  [1.0, '1.0x 표준'],
-                  [1.2, '1.2x 빠르게 🔥'],
+                  [0.85, '0.85x 연습'],
+                  [1.0, '1.0x 하드'],
+                  [1.25, '1.25x 극악 🔥'],
+                  [1.5, '1.5x 지옥 💀'],
                 ].map(([val, label]) => (
                   <button
                     key={String(val)}

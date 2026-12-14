@@ -138,7 +138,7 @@ export class MultiplayerClient {
   handleGuestJoined?: (playerId: string, name: string) => void;
   handleGuestLeft?: (playerId: string) => void;
 
-  joinRoom(code: string, playerName: string): void {
+  joinRoom(code: string, playerName: string, retryCount = 0): void {
     this.destroy();
     const cleanCode = normalizeRoomCode(code);
     if (cleanCode.length < 3) {
@@ -148,7 +148,12 @@ export class MultiplayerClient {
 
     this.role = 'guest';
     this.roomCode = cleanCode;
-    this.callbacks.onStatusChange?.('connecting', `방 [${cleanCode}]에 접속 중...`);
+    this.callbacks.onStatusChange?.(
+      'connecting',
+      retryCount > 0
+        ? `방 [${cleanCode}]에 재연결 중...`
+        : `방 [${cleanCode}]에 바로 입장 중...`
+    );
 
     const peer = new Peer(PEER_CONFIG);
     this.peer = peer;
@@ -156,12 +161,16 @@ export class MultiplayerClient {
     let connected = false;
     const timeoutId = window.setTimeout(() => {
       if (!connected && this.role === 'guest') {
+        if (retryCount < 1) {
+          this.joinRoom(cleanCode, playerName, retryCount + 1);
+          return;
+        }
         this.callbacks.onStatusChange?.(
           'error',
-          '방에 연결할 수 없습니다. 초대 코드를 확인하거나 호스트가 방을 열었는지 확인해 주세요.'
+          '방에 연결할 수 없습니다. 방장이 방을 열어둔 상태인지 확인해 주세요.'
         );
       }
-    }, 10000);
+    }, 8000);
 
     peer.on('open', () => {
       const conn = peer.connect(PEER_PREFIX + cleanCode, {

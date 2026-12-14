@@ -164,6 +164,11 @@ function drawTerrainAndRoads(
           ctx.beginPath();
           ctx.arc(tx + (h % 38) + 5, ty + ((h * 7) % 38) + 5, h % 3 === 0 ? 2 : 1.2, 0, Math.PI * 2);
           ctx.fill();
+        } else if (theme.decorType === 'hell' && h < 200) {
+          ctx.fillStyle = 'rgba(190, 18, 60, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(tx + 24, ty + 24, 15, 9, 0.3, 0, Math.PI * 2);
+          ctx.fill();
         }
       } else {
         // Walkable carved road tile
@@ -363,6 +368,16 @@ function drawTerrainProps(
         sprite = spaceImg;
         drawW = 74;
         drawH = 88;
+      } else if (theme.decorType === 'hell' && h < 200) {
+        if (h < 120 && volcanoImg) {
+          sprite = volcanoImg;
+          drawW = 84;
+          drawH = 98;
+        } else if (spaceImg) {
+          sprite = spaceImg;
+          drawW = 72;
+          drawH = 84;
+        }
       }
 
       if (sprite) {

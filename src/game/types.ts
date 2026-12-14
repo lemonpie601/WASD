@@ -2,7 +2,7 @@ export type DirKey = 'W' | 'A' | 'S' | 'D';
 
 export const ALL_KEYS: DirKey[] = ['W', 'A', 'S', 'D'];
 
-export type WorldId = 'forest' | 'desert' | 'ice' | 'volcano' | 'space';
+export type WorldId = 'forest' | 'desert' | 'ice' | 'volcano' | 'space' | 'hell';
 
 export type ShuffleMode = 'fixed' | 'per-stage' | 'per-death';
 
@@ -98,7 +98,7 @@ export interface WorldTheme {
   hazardColor: string;
   hazardGlow: string;
   sunbeamColor: string;
-  decorType: 'forest' | 'desert' | 'ice' | 'volcano' | 'space';
+  decorType: 'forest' | 'desert' | 'ice' | 'volcano' | 'space' | 'hell';
 }
 
 export interface Vec2 {

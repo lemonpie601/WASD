@@ -90,7 +90,7 @@ export const WORLD_THEMES: Record<WorldId, WorldTheme> = {
     index: 5,
     name: '별빛 우주 정거장',
     englishName: 'Starlight Space Station',
-    description: '우주 공간에 떠 있는 빛의 통로와 워프 게이트를 통과하는 최종 시련!',
+    description: '우주 공간에 떠 있는 빛의 통로와 워프 게이트를 통과하는 극한의 시련!',
     badgeColor: '#A855F7',
     bgGradient: ['#2E1065', '#0B0720'],
     terrainBase: '#130D2E',
@@ -106,6 +106,27 @@ export const WORLD_THEMES: Record<WorldId, WorldTheme> = {
     sunbeamColor: 'rgba(192, 132, 252, 0.08)',
     decorType: 'space',
   },
+  hell: {
+    id: 'hell',
+    index: 6,
+    name: '극악의 시련',
+    englishName: 'Crimson Nightmare',
+    description: '1칸 초정밀 외나무다리, 역회전 지옥, 초고속 웨이브! 최강 팀만 생존합니다.',
+    badgeColor: '#BE123C',
+    bgGradient: ['#4C0519', '#1F0510'],
+    terrainBase: '#2A121C',
+    terrainAlt: '#2A121C',
+    terrainPatch: '#881337',
+    terrainEdge: '#E11D48',
+    roadBase: '#573B47',
+    roadAlt: '#573B47',
+    roadLip: '#2E1722',
+    roadPebble: '#8E6275',
+    hazardColor: '#FB7185',
+    hazardGlow: '#FDA4AF',
+    sunbeamColor: 'rgba(225, 29, 72, 0.06)',
+    decorType: 'hell',
+  },
 };
 
-export const WORLD_ORDER: WorldId[] = ['forest', 'desert', 'ice', 'volcano', 'space'];
+export const WORLD_ORDER: WorldId[] = ['forest', 'desert', 'ice', 'volcano', 'space', 'hell'];

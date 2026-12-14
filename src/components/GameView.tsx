@@ -302,7 +302,7 @@ export const GameView: React.FC<GameViewProps> = ({
                             fontSize: 20,
                           }}
                         >
-                          🏆 25개 대형 코스 전부 정복!! 🏆
+                          🏆 {STAGES.length}개 극악 코스 전부 정복!! 🏆
                         </div>
                       )}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

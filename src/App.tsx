@@ -479,6 +479,28 @@ export const App: React.FC = () => {
     };
 
     netRef.current = client;
+
+    // Auto-join immediately if user opened an invite link (?room=XXXXX)
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = normalizeRoomCode(params.get('room') || '');
+    if (urlRoom.length >= 3) {
+      const savedName = loadNickname();
+      const autoName =
+        savedName && savedName !== '솔이'
+          ? savedName
+          : `친구${Math.floor(10 + Math.random() * 89)}`;
+      setNickname(autoName);
+      setMode('online');
+      modeRef.current = 'online';
+      setNetRole('guest');
+      netRoleRef.current = 'guest';
+      setRoomCode(urlRoom);
+      setJoinCodeInput(urlRoom);
+      setNetStatus('connecting');
+      setNetDetail(`초대 링크로 방 [${urlRoom}]에 바로 입장하는 중...`);
+      client.joinRoom(urlRoom, autoName);
+    }
+
     return () => {
       client.destroy();
     };
