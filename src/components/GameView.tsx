@@ -281,6 +281,11 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       </div>
 
+      {/* Gentle mobile portrait tip (hidden automatically on PC & landscape) */}
+      <div className="portrait-rotate-hint">
+        📱 화면을 가로로 돌리면 훨씬 넓고 편하게 플레이할 수 있어요!
+      </div>
+
       {/* PC Widescreen Workspace: Razor-Sharp 2K Canvas Left + Sketchbook Sidebar Right */}
       <div className="game-main-row">
         <div className="canvas-stage-wrap">
