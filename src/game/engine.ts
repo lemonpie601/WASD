@@ -451,14 +451,12 @@ export class GameEngine {
 
     const col = Math.floor(this.x / TILE_SIZE);
     const row = Math.floor(this.y / TILE_SIZE);
-    const onTurbo =
-      row >= 0 &&
-      row < this.rows &&
-      col >= 0 &&
-      col < this.cols &&
-      this.stage.grid[row][col] === 'F';
-    const targetBoost = onTurbo ? 1.32 : 1.0;
-    this.speedBoost += (targetBoost - this.speedBoost) * Math.min(1, clampedDt * 10);
+    const tileCh =
+      row >= 0 && row < this.rows && col >= 0 && col < this.cols
+        ? this.stage.grid[row][col]
+        : '.';
+    const targetBoost = tileCh === 'F' ? 1.38 : tileCh === 'M' ? 0.62 : 1.0;
+    this.speedBoost += (targetBoost - this.speedBoost) * Math.min(1, clampedDt * 11);
 
     const totalMove = this.stage.speed * this.speedMultiplier * this.speedBoost * clampedDt;
     const steps = Math.max(1, Math.ceil(totalMove / 3.5));

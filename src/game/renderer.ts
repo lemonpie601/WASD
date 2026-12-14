@@ -429,6 +429,15 @@ function drawSpecialRoadTiles(
         ctx.font = '900 10px Nunito, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('START', cx, ty + TILE_SIZE - 7);
+      } else if (ch === 'M') {
+        // Sticky mud / moss slow zone (0.62x speed)
+        ctx.fillStyle = 'rgba(101, 78, 52, 0.42)';
+        ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        ctx.fillStyle = 'rgba(82, 60, 38, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(cx - 8, cy - 6, 8, 5, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(cx + 9, cy + 7, 7, 4.5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
       } else if (ch === 'F') {
         ctx.fillStyle = 'rgba(244, 208, 111, 0.34)';
         ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
@@ -1122,8 +1131,8 @@ function drawMinimap(
   engine: GameEngine,
   theme: WorldTheme
 ) {
-  const maxW = 176;
-  const maxH = 116;
+  const maxW = 204;
+  const maxH = 128;
   const scale = Math.min(maxW / engine.cols, maxH / engine.rows);
   const mw = Math.round(engine.cols * scale);
   const mh = Math.round(engine.rows * scale);
