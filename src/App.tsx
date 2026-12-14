@@ -185,7 +185,7 @@ export const App: React.FC = () => {
     ]);
     window.setTimeout(() => {
       setEmotes((prev) => prev.filter((e) => e.id !== id));
-    }, 2400);
+    }, 3200);
   }, []);
 
   const netRef = useRef<MultiplayerClient | null>(null);

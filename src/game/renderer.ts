@@ -106,11 +106,11 @@ export function renderGame(
   // 6. Dynamic obstacles
   drawDynamicObstacles(ctx, engine, camX, camY, viewW, viewH, t);
 
-  // 7. Particles, Floating feedback text, and live comic Emote Bubble above Soli!
+  // 7. Particles, Floating feedback text, and up to 3 stacked Emote Bubbles above Soli!
   drawParticles(ctx, engine);
   drawFloatingTexts(ctx, engine);
   if (emotes.length > 0) {
-    drawCanvasEmoteBubble(ctx, engine, emotes[emotes.length - 1]);
+    drawCanvasEmoteBubbles(ctx, engine, emotes);
   }
 
   ctx.restore(); // End world-space camera transform
@@ -1274,43 +1274,74 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   }
 }
 
-function drawCanvasEmoteBubble(
+function drawCanvasEmoteBubbles(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
-  emote: EmoteBubble
+  emotes: EmoteBubble[]
 ) {
-  const bx = engine.x;
-  const by = engine.y - 52;
-  const label = `${emote.playerName}: ${emote.text}`;
+  const recent = emotes.slice(-3); // oldest -> newest (max 3)
+  const total = recent.length;
+  const now = Date.now();
 
   ctx.save();
-  ctx.font = '700 16px KyoboHandwriting2025, sans-serif';
-  const w = Math.max(76, ctx.measureText(label).width + 24);
-  const h = 30;
+  ctx.font = '700 15px KyoboHandwriting2025, sans-serif';
 
-  // Speech bubble body
-  ctx.fillStyle = '#FFFDF7';
-  roundRectPath(ctx, bx - w / 2, by - h / 2, w, h, 12);
-  ctx.fill();
-  ctx.strokeStyle = '#4A3B32';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  for (let i = 0; i < total; i++) {
+    const emote = recent[i];
+    // stackIndex 0 = newest (bottom-most, right above Soli), 1 = middle, 2 = top
+    const stackIndex = total - 1 - i;
+    const bx = engine.x;
+    const by = engine.y - 52 - stackIndex * 34;
 
-  // Little comic tail pointing down to Soli
-  ctx.beginPath();
-  ctx.moveTo(bx - 6, by + h / 2 - 1);
-  ctx.lineTo(bx, by + h / 2 + 7);
-  ctx.lineTo(bx + 6, by + h / 2 - 1);
-  ctx.closePath();
-  ctx.fillStyle = '#FFFDF7';
-  ctx.fill();
-  ctx.stroke();
+    const age = now - emote.createdAt;
+    const fadeAlpha = age > 2600 ? Math.max(0.15, 1 - (age - 2600) / 600) : 1;
+    const stackAlpha = stackIndex === 0 ? 1 : stackIndex === 1 ? 0.94 : 0.84;
 
-  // Text
-  ctx.fillStyle = '#4A3B32';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, bx, by + 1);
+    const label = `${emote.playerName}: ${emote.text}`;
+    const textW = ctx.measureText(label).width;
+    const w = Math.max(82, textW + 34);
+    const h = 28;
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha * stackAlpha;
+
+    // Speech bubble body
+    ctx.fillStyle = '#FFFDF7';
+    roundRectPath(ctx, bx - w / 2, by - h / 2, w, h, 11);
+    ctx.fill();
+    ctx.strokeStyle = '#4A3B32';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Little comic tail only on bottom-most (newest) bubble
+    if (stackIndex === 0) {
+      ctx.beginPath();
+      ctx.moveTo(bx - 5, by + h / 2 - 1);
+      ctx.lineTo(bx, by + h / 2 + 6);
+      ctx.lineTo(bx + 5, by + h / 2 - 1);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Player color dot
+    ctx.fillStyle = emote.color;
+    ctx.beginPath();
+    ctx.arc(bx - w / 2 + 12, by, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4A3B32';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Emote text
+    ctx.fillStyle = '#4A3B32';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx - w / 2 + 22, by + 1);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
