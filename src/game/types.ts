@@ -1,0 +1,179 @@
+export type DirKey = 'W' | 'A' | 'S' | 'D';
+
+export const ALL_KEYS: DirKey[] = ['W', 'A', 'S', 'D'];
+
+export type WorldId = 'forest' | 'desert' | 'ice' | 'volcano' | 'space';
+
+export type ShuffleMode = 'fixed' | 'per-stage' | 'per-death';
+
+export type GameMode = 'local' | 'online';
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  color: string;
+  accent: string;
+  avatar: string;
+  assignedKeys: DirKey[];
+  isHost: boolean;
+  connected: boolean;
+}
+
+export const PLAYER_PALETTE = [
+  { color: '#FF5E6C', accent: '#FFE0E3', label: 'P1', avatar: '🐥' },
+  { color: '#3B9EFF', accent: '#DCF0FF', label: 'P2', avatar: '🐸' },
+  { color: '#2AC769', accent: '#D8FBE5', label: 'P3', avatar: '🐱' },
+  { color: '#FFAF24', accent: '#FFF1D1', label: 'P4', avatar: '🦊' },
+] as const;
+
+export interface PatrolObstacle {
+  type: 'patrol';
+  waypoints: Array<{ x: number; y: number }>; // in tile coordinates (center of tile = col + 0.5)
+  speed: number; // tiles per second
+  radius: number; // in pixels
+  style: 'slime' | 'saw' | 'scarab' | 'drone' | 'magma';
+  phase?: number; // initial offset 0..1
+  loop?: boolean; // loop vs ping-pong
+}
+
+export interface OrbitObstacle {
+  type: 'orbit';
+  cx: number; // tile x
+  cy: number; // tile y
+  radii: number[]; // list of radii in tiles for each orb (e.g. [1, 2, 3] for firebar)
+  angularSpeed: number; // radians per second
+  phase?: number;
+  orbRadius: number; // px
+  style: 'fire' | 'ice' | 'plasma' | 'spike';
+  arms?: number; // number of symmetric arms (default 1)
+}
+
+export interface LaserObstacle {
+  type: 'laser';
+  x1: number; // tile coords
+  y1: number;
+  x2: number;
+  y2: number;
+  period: number; // total cycle seconds
+  onDuration: number; // active deadly seconds
+  phase?: number; // seconds offset
+  color?: string;
+}
+
+export type DynamicObstacle = PatrolObstacle | OrbitObstacle | LaserObstacle;
+
+export interface StageDefinition {
+  id: string; // e.g. '1-1'
+  world: WorldId;
+  worldIndex: number; // 1..5
+  stageIndex: number; // 1..5
+  name: string;
+  subtitle: string;
+  speed: number; // pixels per second (base speed)
+  parTime: number; // seconds for 3-star speed rating
+  grid: string[]; // 15 rows x 24 cols
+  obstacles: DynamicObstacle[];
+  tip?: string;
+}
+
+export interface WorldTheme {
+  id: WorldId;
+  index: number;
+  name: string;
+  englishName: string;
+  description: string;
+  badgeColor: string;
+  bgGradient: [string, string];
+  floorLight: string;
+  floorDark: string;
+  wallTop: string;
+  wallSide: string;
+  wallBorder: string;
+  wallAccent: string;
+  hazardColor: string;
+  hazardGlow: string;
+  decorType: 'forest' | 'desert' | 'ice' | 'volcano' | 'space';
+}
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  shape: 'circle' | 'star' | 'square' | 'ring';
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface EmoteBubble {
+  id: string;
+  playerId: string;
+  playerName: string;
+  color: string;
+  text: string;
+  createdAt: number;
+}
+
+export type PlayPhase = 'ready' | 'playing' | 'dead' | 'cleared';
+
+export interface StageProgress {
+  cleared: boolean;
+  bestTime: number | null;
+  minDeaths: number | null;
+  stars: number; // 1..3
+}
+
+export interface NetworkStateSnapshot {
+  stageIdx: number;
+  phase: PlayPhase;
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  moving: boolean;
+  simTime: number;
+  stageTime: number;
+  deaths: number;
+  collectedCoins: number[]; // indices
+  switchA: boolean;
+  switchB: boolean;
+  activeKeys: DirKey[];
+  conflictAxis: 'none' | 'x' | 'y' | 'both';
+  speedBoost: number;
+  deathReason?: string;
+  portalFlash?: number;
+}
+
+export type NetMessage =
+  | { type: 'join'; name: string; playerId: string }
+  | {
+      type: 'lobby';
+      roomCode: string;
+      players: PlayerInfo[];
+      stageIdx: number;
+      shuffleMode: ShuffleMode;
+      started: boolean;
+      speedMultiplier: number;
+    }
+  | { type: 'input'; playerId: string; key: DirKey; down: boolean }
+  | { type: 'state'; snapshot: NetworkStateSnapshot }
+  | { type: 'event'; kind: 'coin' | 'death' | 'clear' | 'switch' | 'portal' | 'start' | 'shuffle'; x?: number; y?: number; reason?: string }
+  | { type: 'emote'; playerId: string; text: string }
+  | { type: 'request_restart' }
+  | { type: 'kick'; reason: string };
