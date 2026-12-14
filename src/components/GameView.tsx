@@ -8,6 +8,7 @@ import { DirKey, EmoteBubble, GameMode, PlayerInfo } from '../game/types';
 import { WORLD_THEMES } from '../game/worlds';
 import {
   ArrowRight,
+  Flag,
   Home,
   Map,
   Music,
@@ -52,6 +53,7 @@ interface GameViewProps {
   onOpenStageSelect: () => void;
   onShuffleKeys: () => void;
   onBackToLobby: () => void;
+  onOpenReport: () => void;
   onSendEmote: (text: string) => void;
   onVirtualKey: (key: DirKey, down: boolean) => void;
   onTickFrame: (dt: number) => void;
@@ -82,6 +84,7 @@ export const GameView: React.FC<GameViewProps> = ({
   onOpenStageSelect,
   onShuffleKeys,
   onBackToLobby,
+  onOpenReport,
   onSendEmote,
   onVirtualKey,
   onTickFrame,
@@ -263,6 +266,15 @@ export const GameView: React.FC<GameViewProps> = ({
           <button className="btn-ghost btn-compact" onClick={onToggleBgm} title="힐링 배경음악 켜기/끄기">
             <Music size={15} color={bgmMuted ? '#8D7B6C' : '#B45309'} />
           </button>
+          {isPublicRoom && netRole === 'guest' && (
+            <button
+              className="btn-ghost btn-compact"
+              onClick={onOpenReport}
+              title="이 공개방 신고하기"
+            >
+              <Flag size={14} color="#DC2626" /> 신고
+            </button>
+          )}
           <button className="btn-ghost btn-compact" onClick={onBackToLobby}>
             <Home size={14} /> 수첩
           </button>

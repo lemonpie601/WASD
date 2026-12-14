@@ -21,6 +21,33 @@ function localRoomsApiPlugin(): Plugin {
   return {
     name: 'local-rooms-api',
     configureServer(server) {
+      server.middlewares.use('/api/ban-status', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ banned: false }));
+      });
+
+      server.middlewares.use('/api/report', (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end(JSON.stringify({ error: 'method not allowed' }));
+          return;
+        }
+        let raw = '';
+        req.on('data', (chunk) => { raw += chunk; });
+        req.on('end', () => {
+          res.end(
+            JSON.stringify({
+              ok: true,
+              banned: false,
+              reportCount: 1,
+              threshold: 3,
+              message: '신고가 접수되었습니다. (로컬 테스트 모드 · 실서버에서는 3회 누적 시 IP 3시간 차단)',
+            })
+          );
+        });
+      });
+
       server.middlewares.use('/api/rooms', (req, res) => {
         const now = Date.now();
         for (const [k, v] of rooms.entries()) {

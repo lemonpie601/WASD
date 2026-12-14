@@ -4,7 +4,7 @@ import { SUGGESTED_PUBLIC_TITLES, validatePublicText } from '../game/moderation'
 import { STAGES } from '../game/stages';
 import { GameMode, PlayerInfo, ShuffleMode } from '../game/types';
 import { WORLD_THEMES } from '../game/worlds';
-import { PublicRoomSummary } from '../net/publicRooms';
+import { BanStatus, PublicRoomSummary } from '../net/publicRooms';
 import {
   Copy,
   Check,
@@ -20,6 +20,7 @@ import {
   Globe,
   Lock,
   RefreshCw,
+  Flag,
 } from 'lucide-react';
 
 interface LobbyViewProps {
@@ -51,7 +52,9 @@ interface LobbyViewProps {
   onRoomTitleChange: (v: string) => void;
   publicRooms: PublicRoomSummary[];
   loadingRooms: boolean;
+  banStatus: BanStatus;
   onRefreshPublicRooms: () => void;
+  onOpenReport: (code: string, label: string) => void;
   joinCodeInput: string;
   onJoinCodeInputChange: (v: string) => void;
   onHostRoom: () => void;
@@ -88,7 +91,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onRoomTitleChange,
   publicRooms,
   loadingRooms,
+  banStatus,
   onRefreshPublicRooms,
+  onOpenReport,
   joinCodeInput,
   onJoinCodeInputChange,
   onHostRoom,
@@ -123,7 +128,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   const titleValidation = createAsPublic ? validatePublicText(roomTitle) : { ok: true };
   const nameValidation = createAsPublic ? validatePublicText(nickname) : { ok: true };
-  const publicInputBlocked = createAsPublic && (!titleValidation.ok || !nameValidation.ok);
+  const publicInputBlocked =
+    createAsPublic && (banStatus.banned || !titleValidation.ok || !nameValidation.ok);
 
   const pickRandomTitle = () => {
     const others = SUGGESTED_PUBLIC_TITLES.filter((t) => t !== roomTitle);
@@ -201,6 +207,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   onChange={(e) => onNicknameChange(e.target.value)}
                 />
               </div>
+
+              {banStatus.banned && (
+                <div
+                  style={{
+                    padding: '8px 11px',
+                    borderRadius: 11,
+                    background: 'var(--paper-peach)',
+                    border: '2px solid #DC2626',
+                    color: '#991B1B',
+                    fontSize: 14,
+                    fontWeight: 700,
+                  }}
+                >
+                  🚫 신고 누적으로 공개방 이용이 일시 제한되었습니다. (남은 시간: 약{' '}
+                  {banStatus.remainingMinutes ?? 180}분)
+                </div>
+              )}
 
               {netRole === 'none' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -339,15 +362,26 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                                 {r.started ? ' (진행중)' : ' (대기중)'}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              className="btn-blue"
-                              disabled={r.playerCount >= r.maxPlayers}
-                              style={{ padding: '4px 10px', fontSize: 14, flexShrink: 0 }}
-                              onClick={() => onJoinRoom(r.code, true)}
-                            >
-                              {r.playerCount >= r.maxPlayers ? '만석' : '입장'}
-                            </button>
+                            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                className="btn-ghost"
+                                title="이 공개방 신고하기"
+                                style={{ padding: '4px 7px', fontSize: 13 }}
+                                onClick={() => onOpenReport(r.code, r.title)}
+                              >
+                                <Flag size={13} color="#DC2626" />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-blue"
+                                disabled={banStatus.banned || r.playerCount >= r.maxPlayers}
+                                style={{ padding: '4px 10px', fontSize: 14 }}
+                                onClick={() => onJoinRoom(r.code, true)}
+                              >
+                                {r.playerCount >= r.maxPlayers ? '만석' : '입장'}
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -370,9 +404,21 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       {isPublicRoom ? '🌍 공개방' : '🔒 비공개방'} ·{' '}
                       {netRole === 'host' ? '👑 방장' : '🌿 참가자'}
                     </span>
-                    <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '3px 9px', fontSize: 14 }}>
-                      <LogOut size={13} /> 나가기
-                    </button>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      {isPublicRoom && netRole === 'guest' && (
+                        <button
+                          className="btn-ghost"
+                          onClick={() => onOpenReport(roomCode, roomTitle || `공개방 ${roomCode}`)}
+                          style={{ padding: '3px 8px', fontSize: 13 }}
+                          title="이 공개방 신고하기"
+                        >
+                          <Flag size={13} color="#DC2626" /> 신고
+                        </button>
+                      )}
+                      <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '3px 9px', fontSize: 14 }}>
+                        <LogOut size={13} /> 나가기
+                      </button>
+                    </div>
                   </div>
                   <div className="invite-code-big">{roomCode}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

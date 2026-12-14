@@ -30,11 +30,15 @@ import {
   normalizeRoomCode,
 } from './net/multiplayer';
 import {
+  BanStatus,
+  fetchBanStatus,
   fetchPublicRooms,
   PublicRoomSummary,
   registerPublicRoom,
+  reportPublicRoom,
   unregisterPublicRoom,
 } from './net/publicRooms';
+import { ReportModal } from './components/ReportModal';
 
 const DEFAULT_LOCAL_NAMES = ['솔이', '개굴이', '나비', '여우'];
 const EMOTE_COOLDOWN_MS = 1500;
@@ -116,6 +120,8 @@ export const App: React.FC = () => {
   const [roomTitle, setRoomTitle] = useState<string>('같이 힐링 산책해요!');
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [loadingRooms, setLoadingRooms] = useState<boolean>(false);
+  const [banStatus, setBanStatus] = useState<BanStatus>({ banned: false });
+  const [reportTarget, setReportTarget] = useState<{ code: string; label: string } | null>(null);
   const [joinCodeInput, setJoinCodeInput] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return normalizeRoomCode(params.get('room') || '');
@@ -196,7 +202,7 @@ export const App: React.FC = () => {
   const netRef = useRef<MultiplayerClient | null>(null);
 
   const heartbeatPublicRoom = useCallback(
-    (
+    async (
       code: string,
       nextPlayers: PlayerInfo[],
       nextStageIdx: number,
@@ -205,7 +211,7 @@ export const App: React.FC = () => {
       if (!isPublicRef.current || !code) return;
       const st = STAGES[nextStageIdx] ?? STAGES[0];
       const hostName = nextPlayers[0]?.name || nicknameRef.current || '솔이';
-      registerPublicRoom({
+      const res = await registerPublicRoom({
         code,
         title: roomTitleRef.current || '같이 힐링 산책해요!',
         hostName,
@@ -214,6 +220,17 @@ export const App: React.FC = () => {
         stageName: st.name,
         started,
       });
+      if (!res.ok && res.error === 'ip_banned') {
+        setBanStatus({
+          banned: true,
+          remainingMinutes: res.remainingMinutes ?? 180,
+          reason: res.message,
+        });
+        setNetStatus('error');
+        setNetDetail(res.message || '신고 누적으로 공개방 이용이 일시 제한되었습니다.');
+        setIsPublicRoom(false);
+        isPublicRef.current = false;
+      }
     },
     []
   );
@@ -368,11 +385,12 @@ export const App: React.FC = () => {
     engineRef.current.snapCameraToPlayer();
   }, [wideCam]);
 
-  // Public rooms polling when browsing Online Lobby
+  // Public rooms & ban-status polling when browsing Online Lobby
   const refreshPublicRooms = useCallback(async () => {
     setLoadingRooms(true);
-    const list = await fetchPublicRooms();
+    const [list, ban] = await Promise.all([fetchPublicRooms(), fetchBanStatus()]);
     setPublicRooms(list);
+    setBanStatus(ban);
     setLoadingRooms(false);
   }, []);
 
@@ -938,6 +956,13 @@ export const App: React.FC = () => {
   const handleHostRoom = (asPublic: boolean) => {
     sound.unlock();
     if (asPublic) {
+      if (banStatus.banned) {
+        setNetStatus('error');
+        setNetDetail(
+          `🚫 신고 누적으로 공개방 이용이 제한되었습니다. (남은 시간: 약 ${banStatus.remainingMinutes ?? 180}분)`
+        );
+        return;
+      }
       const titleCheck = validatePublicText(roomTitle);
       if (!titleCheck.ok) {
         setNetStatus('error');
@@ -962,6 +987,13 @@ export const App: React.FC = () => {
   const handleJoinRoom = (overrideCode?: string, fromPublicList = false) => {
     sound.unlock();
     if (fromPublicList) {
+      if (banStatus.banned) {
+        setNetStatus('error');
+        setNetDetail(
+          `🚫 신고 누적으로 공개방 입장이 제한되었습니다. (남은 시간: 약 ${banStatus.remainingMinutes ?? 180}분)`
+        );
+        return;
+      }
       const nameCheck = validatePublicText(nickname);
       if (!nameCheck.ok) {
         setNetStatus('error');
@@ -1082,7 +1114,9 @@ export const App: React.FC = () => {
           onRoomTitleChange={setRoomTitle}
           publicRooms={publicRooms}
           loadingRooms={loadingRooms}
+          banStatus={banStatus}
           onRefreshPublicRooms={refreshPublicRooms}
+          onOpenReport={(code, label) => setReportTarget({ code, label })}
           joinCodeInput={joinCodeInput}
           onJoinCodeInputChange={setJoinCodeInput}
           onHostRoom={() => handleHostRoom(createAsPublic)}
@@ -1123,6 +1157,12 @@ export const App: React.FC = () => {
             shufflePlayersNow(false, '🎲 WASD 키가 새롭게 추첨되었습니다!')
           }
           onBackToLobby={handleBackToLobby}
+          onOpenReport={() =>
+            setReportTarget({
+              code: roomCode,
+              label: roomTitle || `공개방 ${roomCode}`,
+            })
+          }
           onSendEmote={sendEmoteSafe}
           onVirtualKey={handleDirInput}
           onTickFrame={handleTickFrame}
@@ -1136,6 +1176,25 @@ export const App: React.FC = () => {
           canSelect={mode === 'local' || netRole !== 'guest'}
           onSelect={(idx) => loadStageByIdx(idx, false)}
           onClose={() => setStageSelectOpen(false)}
+        />
+      )}
+
+      {reportTarget && (
+        <ReportModal
+          roomCode={reportTarget.code}
+          roomLabel={reportTarget.label}
+          onSubmit={async (code, reason) => {
+            const res = await reportPublicRoom(code, reason);
+            if (res.banned) {
+              refreshPublicRooms();
+              if (roomCodeRef.current === code && netRoleRef.current === 'guest') {
+                handleLeaveRoom();
+                setScreen('lobby');
+              }
+            }
+            return res;
+          }}
+          onClose={() => setReportTarget(null)}
         />
       )}
     </div>
