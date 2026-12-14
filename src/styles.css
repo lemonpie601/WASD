@@ -25,6 +25,50 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: #d9b88c #f3ead6;
+}
+
+/* Healing Notebook Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f3ead6;
+  border-left: 1.5px dashed rgba(74, 59, 50, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e9c987;
+  border: 2px solid #4a3b32;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #92cd83;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: #7ab86b;
+}
+
+::-webkit-scrollbar-corner {
+  background: #f3ead6;
+}
+
+.modal-card::-webkit-scrollbar,
+.game-sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.modal-card::-webkit-scrollbar-track,
+.game-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
 }
 
 html,
