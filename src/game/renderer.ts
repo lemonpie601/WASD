@@ -10,7 +10,7 @@ import {
 } from './engine';
 import { getKeyOwner } from './keys';
 import { getSprite, preloadSprites } from './sprites';
-import { ALL_KEYS, DirKey, PlayerInfo, WorldTheme } from './types';
+import { ALL_KEYS, DirKey, EmoteBubble, PlayerInfo, WorldTheme } from './types';
 import { WORLD_THEMES } from './worlds';
 
 function roundRectPath(
@@ -42,11 +42,15 @@ function tileHash(r: number, c: number, seed = 0): number {
 export function renderGame(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
-  players: PlayerInfo[]
+  players: PlayerInfo[],
+  emotes: EmoteBubble[] = []
 ): void {
   preloadSprites();
   const theme: WorldTheme = WORLD_THEMES[engine.stage.world];
   const t = engine.simTime;
+  const zoom = engine.camZoom || 1.0;
+  const viewW = CANVAS_WIDTH / zoom;
+  const viewH = CANVAS_HEIGHT / zoom;
 
   ctx.save();
 
@@ -54,26 +58,27 @@ export function renderGame(
   ctx.fillStyle = theme.terrainBase;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Camera transform + screen shake
+  // Camera transform + zoom + subtle bump shake
   let shakeX = 0;
   let shakeY = 0;
   if (engine.shakeTime > 0) {
-    const mag = engine.shakeMagnitude * (engine.shakeTime / 0.28);
+    const mag = engine.shakeMagnitude * (engine.shakeTime / 0.14);
     shakeX = (Math.random() - 0.5) * mag * 2;
     shakeY = (Math.random() - 0.5) * mag * 2;
   }
 
-  const camX = Math.round(engine.camX);
-  const camY = Math.round(engine.camY);
+  const camX = engine.camX;
+  const camY = engine.camY;
 
   ctx.save();
+  ctx.scale(zoom, zoom);
   ctx.translate(-camX + shakeX, -camY + shakeY);
 
-  // Visible tile range (with 2-tile margin for tall tree props & sunbeams)
+  // Visible tile range (with 2-tile margin for tall tree props)
   const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
-  const endCol = Math.min(engine.cols - 1, Math.ceil((camX + CANVAS_WIDTH) / TILE_SIZE) + 2);
+  const endCol = Math.min(engine.cols - 1, Math.ceil((camX + viewW) / TILE_SIZE) + 2);
   const startRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 2);
-  const endRow = Math.min(engine.rows - 1, Math.ceil((camY + CANVAS_HEIGHT) / TILE_SIZE) + 2);
+  const endRow = Math.min(engine.rows - 1, Math.ceil((camY + viewH) / TILE_SIZE) + 2);
 
   // 1. Terrain ('#') and carved Road ('.') base tiles + autotiled scalloped edges
   drawTerrainAndRoads(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
@@ -82,9 +87,9 @@ export function renderGame(
   drawSpecialRoadTiles(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
 
   // 3. Coins (illustrated golden coin sprite!)
-  drawCoins(ctx, engine, camX, camY, t);
+  drawCoins(ctx, engine, camX, camY, viewW, viewH, t);
 
-  // 4. Scenic environmental props on '#' terrain (trees, tents, signposts, rocks, world landmarks)
+  // 4. Scenic environmental props on '#' terrain
   drawTerrainProps(ctx, engine, theme, startCol, endCol, startRow, endRow, t);
 
   // 5. Player dust trail & Soli squirrel character
@@ -93,12 +98,15 @@ export function renderGame(
     drawSoli(ctx, engine, players, t);
   }
 
-  // 6. Dynamic obstacles (glowing cyan energy orbs, saws, firebars, lasers) drawn crisp above terrain
-  drawDynamicObstacles(ctx, engine, camX, camY, t);
+  // 6. Dynamic obstacles
+  drawDynamicObstacles(ctx, engine, camX, camY, viewW, viewH, t);
 
-  // 7. Particles & Floating feedback text
+  // 7. Particles, Floating feedback text, and live comic Emote Bubble above Soli!
   drawParticles(ctx, engine);
   drawFloatingTexts(ctx, engine);
+  if (emotes.length > 0) {
+    drawCanvasEmoteBubble(ctx, engine, emotes[emotes.length - 1]);
+  }
 
   ctx.restore(); // End world-space camera transform
 
@@ -614,6 +622,8 @@ function drawCoins(
   engine: GameEngine,
   camX: number,
   camY: number,
+  viewW: number,
+  viewH: number,
   t: number
 ) {
   const coinImg = getSprite('coin');
@@ -622,9 +632,9 @@ function drawCoins(
     if (coin.collected) continue;
     if (
       coin.x < camX - 40 ||
-      coin.x > camX + CANVAS_WIDTH + 40 ||
+      coin.x > camX + viewW + 40 ||
       coin.y < camY - 40 ||
-      coin.y > camY + CANVAS_HEIGHT + 40
+      coin.y > camY + viewH + 40
     ) {
       continue;
     }
@@ -703,6 +713,8 @@ function drawDynamicObstacles(
   engine: GameEngine,
   camX: number,
   camY: number,
+  viewW: number,
+  viewH: number,
   t: number
 ) {
   for (const obs of engine.stage.obstacles) {
@@ -797,9 +809,9 @@ function drawDynamicObstacles(
       const pos = evaluatePatrolPosition(obs, t);
       if (
         pos.x < camX - 60 ||
-        pos.x > camX + CANVAS_WIDTH + 60 ||
+        pos.x > camX + viewW + 60 ||
         pos.y < camY - 60 ||
-        pos.y > camY + CANVAS_HEIGHT + 60
+        pos.y > camY + viewH + 60
       ) {
         continue;
       }
@@ -1171,14 +1183,15 @@ function drawMinimap(
   );
   ctx.fill();
 
-  // Current camera viewport box
+  // Current camera viewport box (accounting for camZoom)
+  const zoom = engine.camZoom || 1.0;
   ctx.strokeStyle = 'rgba(74, 59, 50, 0.55)';
   ctx.lineWidth = 1.2;
   ctx.strokeRect(
     ox + (engine.camX / TILE_SIZE) * scale,
     oy + (engine.camY / TILE_SIZE) * scale,
-    (CANVAS_WIDTH / TILE_SIZE) * scale,
-    (CANVAS_HEIGHT / TILE_SIZE) * scale
+    (CANVAS_WIDTH / zoom / TILE_SIZE) * scale,
+    (CANVAS_HEIGHT / zoom / TILE_SIZE) * scale
   );
 
   // Steady Soli dot
@@ -1245,6 +1258,46 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     ctx.fillText(ft.text, ft.x, ft.y);
     ctx.restore();
   }
+}
+
+function drawCanvasEmoteBubble(
+  ctx: CanvasRenderingContext2D,
+  engine: GameEngine,
+  emote: EmoteBubble
+) {
+  const bx = engine.x;
+  const by = engine.y - 52;
+  const label = `${emote.playerName}: ${emote.text}`;
+
+  ctx.save();
+  ctx.font = '700 16px KyoboHandwriting2025, sans-serif';
+  const w = Math.max(76, ctx.measureText(label).width + 24);
+  const h = 30;
+
+  // Speech bubble body
+  ctx.fillStyle = '#FFFDF7';
+  roundRectPath(ctx, bx - w / 2, by - h / 2, w, h, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#4A3B32';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Little comic tail pointing down to Soli
+  ctx.beginPath();
+  ctx.moveTo(bx - 6, by + h / 2 - 1);
+  ctx.lineTo(bx, by + h / 2 + 7);
+  ctx.lineTo(bx + 6, by + h / 2 - 1);
+  ctx.closePath();
+  ctx.fillStyle = '#FFFDF7';
+  ctx.fill();
+  ctx.stroke();
+
+  // Text
+  ctx.fillStyle = '#4A3B32';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, bx, by + 1);
+  ctx.restore();
 }
 
 function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine) {

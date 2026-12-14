@@ -170,9 +170,10 @@ export class GameEngine {
   worldWidth = 42 * TILE_SIZE;
   worldHeight = 26 * TILE_SIZE;
 
-  // Smooth scrolling camera (top-left of viewport in world px)
+  // Crisp locked-center scrolling camera (zero directional whiplash!)
   camX = 0;
   camY = 0;
+  camZoom = 1.0; // 1.0 = standard, 0.78 = wide view
 
   // Player kinematics
   x = 0;
@@ -299,26 +300,23 @@ export class GameEngine {
   }
 
   snapCameraToPlayer(): void {
-    const maxCamX = Math.max(0, this.worldWidth - CANVAS_WIDTH);
-    const maxCamY = Math.max(0, this.worldHeight - CANVAS_HEIGHT);
-    this.camX = Math.max(0, Math.min(maxCamX, this.x - CANVAS_WIDTH / 2));
-    this.camY = Math.max(0, Math.min(maxCamY, this.y - CANVAS_HEIGHT / 2));
+    const viewW = CANVAS_WIDTH / this.camZoom;
+    const viewH = CANVAS_HEIGHT / this.camZoom;
+    const maxCamX = Math.max(0, this.worldWidth - viewW);
+    const maxCamY = Math.max(0, this.worldHeight - viewH);
+    this.camX = Math.max(0, Math.min(maxCamX, this.x - viewW / 2));
+    this.camY = Math.max(0, Math.min(maxCamY, this.y - viewH / 2));
   }
 
-  updateCamera(dt: number): void {
-    const maxCamX = Math.max(0, this.worldWidth - CANVAS_WIDTH);
-    const maxCamY = Math.max(0, this.worldHeight - CANVAS_HEIGHT);
+  updateCamera(_dt: number): void {
+    // Rock-steady 1:1 center-locked follow (zero lag, zero directional whiplash!)
+    const viewW = CANVAS_WIDTH / this.camZoom;
+    const viewH = CANVAS_HEIGHT / this.camZoom;
+    const maxCamX = Math.max(0, this.worldWidth - viewW);
+    const maxCamY = Math.max(0, this.worldHeight - viewH);
 
-    // Subtle look-ahead in movement direction so upcoming turns & orbs are clearly visible!
-    const lookX = this.moving ? this.dirX * 64 : 0;
-    const lookY = this.moving ? this.dirY * 42 : 0;
-
-    const targetX = Math.max(0, Math.min(maxCamX, this.x + lookX - CANVAS_WIDTH / 2));
-    const targetY = Math.max(0, Math.min(maxCamY, this.y + lookY - CANVAS_HEIGHT / 2));
-
-    const smooth = 1 - Math.exp(-7.5 * dt);
-    this.camX += (targetX - this.camX) * smooth;
-    this.camY += (targetY - this.camY) * smooth;
+    this.camX = Math.max(0, Math.min(maxCamX, this.x - viewW / 2));
+    this.camY = Math.max(0, Math.min(maxCamY, this.y - viewH / 2));
   }
 
   setHeldKeys(keys: Set<DirKey>): void {

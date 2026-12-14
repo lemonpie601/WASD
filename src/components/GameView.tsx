@@ -15,6 +15,8 @@ import {
   Star,
   Volume2,
   VolumeX,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 const QUICK_EMOTES = [
@@ -22,6 +24,10 @@ const QUICK_EMOTES = [
   { key: '2', text: '대각선! ↗️' },
   { key: '3', text: '앗 죄송! 😅' },
   { key: '4', text: '좋았어! ✨' },
+  { key: '5', text: '??? ❓' },
+  { key: '6', text: '🖕' },
+  { key: '7', text: '뭐하세요' },
+  { key: '8', text: '그만합시다' },
 ];
 
 interface GameViewProps {
@@ -45,8 +51,10 @@ interface GameViewProps {
   shuffleToast: string | null;
   sfxMuted: boolean;
   bgmMuted: boolean;
+  wideCam: boolean;
   onToggleSfx: () => void;
   onToggleBgm: () => void;
+  onToggleWideCam: () => void;
   onRestart: () => void;
   onNextStage: () => void;
   onOpenStageSelect: () => void;
@@ -71,8 +79,10 @@ export const GameView: React.FC<GameViewProps> = ({
   shuffleToast,
   sfxMuted,
   bgmMuted,
+  wideCam,
   onToggleSfx,
   onToggleBgm,
+  onToggleWideCam,
   onRestart,
   onNextStage,
   onOpenStageSelect,
@@ -85,6 +95,7 @@ export const GameView: React.FC<GameViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tickRef = useRef(onTickFrame);
   const playersRef = useRef(players);
+  const emotesRef = useRef(emotes);
 
   useEffect(() => {
     tickRef.current = onTickFrame;
@@ -93,6 +104,10 @@ export const GameView: React.FC<GameViewProps> = ({
   useEffect(() => {
     playersRef.current = players;
   }, [players]);
+
+  useEffect(() => {
+    emotesRef.current = emotes;
+  }, [emotes]);
 
   useEffect(() => {
     let rafId = 0;
@@ -108,7 +123,7 @@ export const GameView: React.FC<GameViewProps> = ({
       if (canvas) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          renderGame(ctx, engineRef.current, playersRef.current);
+          renderGame(ctx, engineRef.current, playersRef.current, emotesRef.current);
         }
       }
       rafId = requestAnimationFrame(loop);
@@ -192,6 +207,15 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
 
         <div className="hud-actions">
+          <button
+            className="btn-ghost btn-compact"
+            onClick={onToggleWideCam}
+            title="시야 넓히기/기본 (V)"
+            style={wideCam ? { background: 'var(--paper-yellow)' } : undefined}
+          >
+            {wideCam ? <ZoomIn size={14} /> : <ZoomOut size={14} />}
+            {wideCam ? '기본시야' : '넓은시야'}
+          </button>
           <button className="btn-ghost btn-compact" onClick={onRestart} title="재시작 (R)">
             <RotateCcw size={14} /> R
           </button>
@@ -404,9 +428,9 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
           </div>
 
-          {/* Quick Emotes 2x2 */}
+          {/* Quick Emotes 2x4 */}
           <div className="sidebar-section">
-            <div className="sidebar-label">💬 빠른 말풍선 (1~4)</div>
+            <div className="sidebar-label">💬 빠른 말풍선 (1~8)</div>
             <div className="emote-grid">
               {QUICK_EMOTES.map((em) => (
                 <button
@@ -424,9 +448,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
           {/* Tiny PC keybind cheat sheet */}
           <div className="sidebar-tips">
-            • <b>W A S D</b> / 방향키 이동<br />
-            • 두 키 동시입력 → <b>대각선</b><br />
-            • <b>R</b> 즉시 재시작
+            • <b>WASD</b>/방향키 · 동시입력 <b>대각선</b><br />
+            • <b>R</b> 재시작 · <b>V</b> 넓은시야
           </div>
         </aside>
       </div>

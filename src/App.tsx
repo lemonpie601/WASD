@@ -61,10 +61,14 @@ const KEY_CODE_TO_DIR: Record<string, DirKey> = {
 };
 
 const QUICK_EMOTE_KEYS: Record<string, string> = {
-  Digit1: '화이팅! 🔥',
+  Digit1: '화이팅! 🌿',
   Digit2: '대각선! ↗️',
-  Digit3: '죄송해요! 😅',
-  Digit4: '나이스! ✨',
+  Digit3: '앗 죄송! 😅',
+  Digit4: '좋았어! ✨',
+  Digit5: '??? ❓',
+  Digit6: '🖕',
+  Digit7: '뭐하세요',
+  Digit8: '그만합시다',
 };
 
 export const App: React.FC = () => {
@@ -87,6 +91,7 @@ export const App: React.FC = () => {
   const [shuffleToast, setShuffleToast] = useState<string | null>(null);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [bgmMuted, setBgmMuted] = useState(true);
+  const [wideCam, setWideCam] = useState(false);
   const [emotes, setEmotes] = useState<EmoteBubble[]>([]);
 
   // Online state
@@ -304,10 +309,15 @@ export const App: React.FC = () => {
     preloadSprites();
   }, []);
 
-  // Sync engine speed multiplier
+  // Sync engine speed multiplier & camera zoom
   useEffect(() => {
     engineRef.current.speedMultiplier = speedMultiplier;
   }, [speedMultiplier]);
+
+  useEffect(() => {
+    engineRef.current.camZoom = wideCam ? 0.78 : 1.0;
+    engineRef.current.snapCameraToPlayer();
+  }, [wideCam]);
 
   // Compute merged held keys for Host / Local engine
   const recomputeMergedKeys = useCallback(() => {
@@ -596,6 +606,12 @@ export const App: React.FC = () => {
             pushEmote(playersRef.current[0]?.id ?? 'local-0', text);
           }
         }
+        return;
+      }
+
+      // Camera zoom toggle V
+      if (e.code === 'KeyV' && !e.repeat) {
+        setWideCam((prev) => !prev);
         return;
       }
 
@@ -908,8 +924,10 @@ export const App: React.FC = () => {
           shuffleToast={shuffleToast}
           sfxMuted={sfxMuted}
           bgmMuted={bgmMuted}
+          wideCam={wideCam}
           onToggleSfx={handleToggleSfx}
           onToggleBgm={handleToggleBgm}
+          onToggleWideCam={() => setWideCam((prev) => !prev)}
           onRestart={() => {
             if (mode === 'local' || netRole === 'host') {
               engineRef.current.resetAttempt();
