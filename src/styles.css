@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'KyoboHandwriting2025';
+  src: url('/fonts/KyoboHandwriting2025lyb.ttf') format('truetype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --paper-bg: #faf4e4;
   --paper-card: #fffdf7;
@@ -33,14 +41,14 @@ body,
     linear-gradient(90deg, rgba(138, 168, 194, 0.19) 1px, transparent 1px);
   background-size: 100% 100%, 24px 24px, 24px 24px;
   color: var(--ink);
-  font-family: 'Gaegu', 'Patrick Hand', 'Apple SD Gothic Neo', 'Malgun Gothic', cursive, sans-serif;
-  font-size: 17px;
+  font-family: 'KyoboHandwriting2025', 'Apple SD Gothic Neo', 'Malgun Gothic', cursive, sans-serif;
+  font-size: 16px;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-display {
-  font-family: 'Gaegu', 'Jua', cursive, sans-serif;
+  font-family: 'KyoboHandwriting2025', cursive, sans-serif;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
@@ -370,7 +378,7 @@ input {
 }
 
 .invite-code-big {
-  font-family: 'Patrick Hand', 'Gaegu', monospace;
+  font-family: 'KyoboHandwriting2025', monospace;
   font-size: 36px;
   font-weight: 700;
   letter-spacing: 0.22em;

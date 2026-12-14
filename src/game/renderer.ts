@@ -1221,7 +1221,7 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
     const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '900 16px Jua, Nunito, sans-serif';
+    ctx.font = '700 18px KyoboHandwriting2025, sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.lineWidth = 4;
@@ -1237,7 +1237,7 @@ function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   const bx = CANVAS_WIDTH / 2 - 54;
   const by = 36;
   const readyText = '✏️ 방향키(W A S D)를 누르면 출발해요! (정지 불가)';
-  ctx.font = '700 18px Gaegu, Jua, sans-serif';
+  ctx.font = '700 17px KyoboHandwriting2025, sans-serif';
   const readyW = Math.max(390, ctx.measureText(readyText).width + 44);
   // Warm cream notebook memo banner (steady, zero flashing)
   ctx.fillStyle = 'rgba(253, 248, 235, 0.94)';
@@ -1255,7 +1255,7 @@ function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine) {
 
   if (engine.stage.tip) {
     ctx.save();
-    ctx.font = '700 16px Gaegu, Nunito, sans-serif';
+    ctx.font = '700 15px KyoboHandwriting2025, sans-serif';
     const tipText = `📝 ${engine.stage.tip}`;
     const pillW = Math.min(CANVAS_WIDTH - 48, Math.max(360, ctx.measureText(tipText).width + 40));
     ctx.fillStyle = 'rgba(254, 246, 214, 0.94)';
