@@ -36,6 +36,7 @@ import {
 } from './net/publicRooms';
 
 const DEFAULT_LOCAL_NAMES = ['솔이', '개굴이', '나비', '여우'];
+const EMOTE_COOLDOWN_MS = 1500;
 
 function buildLocalPlayers(count: number, existing?: PlayerInfo[]): PlayerInfo[] {
   const list: PlayerInfo[] = [];
@@ -102,6 +103,7 @@ export const App: React.FC = () => {
   const [bgmMuted, setBgmMuted] = useState(true);
   const [wideCam, setWideCam] = useState(false);
   const [emotes, setEmotes] = useState<EmoteBubble[]>([]);
+  const [emoteCooldownLeft, setEmoteCooldownLeft] = useState<number>(0);
 
   // Online & Public Room state
   const [netRole, setNetRole] = useState<'none' | 'host' | 'guest'>('none');
@@ -156,6 +158,8 @@ export const App: React.FC = () => {
 
   const playerHeldKeysRef = useRef<Map<string, Set<DirKey>>>(new Map());
   const localHeldKeysRef = useRef<Set<DirKey>>(new Set());
+  const lastEmoteByPlayerRef = useRef<Map<string, number>>(new Map());
+  const localEmoteReadyAtRef = useRef<number>(0);
 
   const showToast = useCallback((msg: string) => {
     setShuffleToast(msg);
@@ -576,8 +580,14 @@ export const App: React.FC = () => {
       );
     };
 
-    client.canRelayEmote = (text) =>
-      !isPublicRef.current || isEmoteAllowedInPublic(text);
+    client.canRelayEmote = (text, playerId) => {
+      if (isPublicRef.current && !isEmoteAllowedInPublic(text)) return false;
+      const now = Date.now();
+      const prev = lastEmoteByPlayerRef.current.get(playerId) ?? 0;
+      if (now - prev < EMOTE_COOLDOWN_MS - 120) return false;
+      lastEmoteByPlayerRef.current.set(playerId, now);
+      return true;
+    };
 
     netRef.current = client;
 
@@ -653,14 +663,38 @@ export const App: React.FC = () => {
       if (modeRef.current === 'online' && isPublicRef.current && !isEmoteAllowedInPublic(text)) {
         return;
       }
+      const now = Date.now();
+      if (now < localEmoteReadyAtRef.current) {
+        return;
+      }
+      localEmoteReadyAtRef.current = now + EMOTE_COOLDOWN_MS;
+      setEmoteCooldownLeft(EMOTE_COOLDOWN_MS);
+
+      const senderId =
+        modeRef.current === 'online'
+          ? netRef.current?.localPlayerId ?? 'host'
+          : playersRef.current[0]?.id ?? 'local-0';
+      lastEmoteByPlayerRef.current.set(senderId, now);
+
       if (modeRef.current === 'online') {
         netRef.current?.sendEmote(text);
       } else {
-        pushEmote(playersRef.current[0]?.id ?? 'local-0', text);
+        pushEmote(senderId, text);
       }
     },
     [pushEmote]
   );
+
+  // Smoothly tick down local emote cooldown indicator
+  useEffect(() => {
+    if (emoteCooldownLeft <= 0) return;
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, localEmoteReadyAtRef.current - Date.now());
+      setEmoteCooldownLeft(rem);
+      if (rem <= 0) window.clearInterval(id);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [emoteCooldownLeft > 0]);
 
   const handleDirInput = useCallback(
     (dir: DirKey, down: boolean) => {
@@ -1045,6 +1079,7 @@ export const App: React.FC = () => {
           activeKeys={activeKeys}
           hudStats={hudStats}
           emotes={emotes}
+          emoteCooldownLeft={emoteCooldownLeft}
           shuffleToast={shuffleToast}
           sfxMuted={sfxMuted}
           bgmMuted={bgmMuted}

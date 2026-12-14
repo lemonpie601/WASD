@@ -100,7 +100,7 @@ export class MultiplayerClient {
         } else if (msg.type === 'input') {
           this.callbacks.onGuestInput?.(msg.playerId, msg.key, msg.down);
         } else if (msg.type === 'emote') {
-          if (this.canRelayEmote && !this.canRelayEmote(msg.text)) {
+          if (this.canRelayEmote && !this.canRelayEmote(msg.text, msg.playerId)) {
             return;
           }
           this.callbacks.onEmote?.(msg.playerId, msg.text);
@@ -140,7 +140,7 @@ export class MultiplayerClient {
   // Wired by App to manage authoritative player roster on Host
   handleGuestJoined?: (playerId: string, name: string) => void;
   handleGuestLeft?: (playerId: string) => void;
-  canRelayEmote?: (text: string) => boolean;
+  canRelayEmote?: (text: string, playerId: string) => boolean;
 
   joinRoom(code: string, playerName: string, retryCount = 0): void {
     this.destroy();

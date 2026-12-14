@@ -39,6 +39,7 @@ interface GameViewProps {
     deathReason: string;
   };
   emotes: EmoteBubble[];
+  emoteCooldownLeft: number;
   shuffleToast: string | null;
   sfxMuted: boolean;
   bgmMuted: boolean;
@@ -68,6 +69,7 @@ export const GameView: React.FC<GameViewProps> = ({
   activeKeys,
   hudStats,
   emotes,
+  emoteCooldownLeft,
   shuffleToast,
   sfxMuted,
   bgmMuted,
@@ -455,12 +457,20 @@ export const GameView: React.FC<GameViewProps> = ({
 
           {/* Direction Callouts (1~4) */}
           <div className="sidebar-section">
-            <div className="sidebar-label">🧭 방향 지시 (1~4)</div>
+            <div className="sidebar-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>🧭 방향 지시 (1~4)</span>
+              {emoteCooldownLeft > 0 && (
+                <span style={{ fontSize: 12, color: '#B45309' }}>
+                  ⏳ {(emoteCooldownLeft / 1000).toFixed(1)}s
+                </span>
+              )}
+            </div>
             <div className="emote-grid">
               {dirEmotes.map((em) => (
                 <button
                   key={em.id}
                   className="emote-btn emote-dir"
+                  disabled={emoteCooldownLeft > 0}
                   onClick={() => onSendEmote(em.text)}
                   title={em.keyHint ? `단축키 ${em.keyHint}` : undefined}
                 >
@@ -479,6 +489,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 <button
                   key={em.id}
                   className="emote-btn"
+                  disabled={emoteCooldownLeft > 0}
                   onClick={() => onSendEmote(em.text)}
                   title={em.keyHint ? `단축키 ${em.keyHint}` : undefined}
                 >
@@ -502,6 +513,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   <button
                     key={em.id}
                     className="emote-btn emote-spicy"
+                    disabled={emoteCooldownLeft > 0}
                     onClick={() => onSendEmote(em.text)}
                   >
                     {em.shortLabel}
