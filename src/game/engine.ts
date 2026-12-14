@@ -718,8 +718,8 @@ export class GameEngine {
     this.deaths += 1;
     this.deathReason = reason;
     this.respawnTimer = RESPAWN_DELAY_SECONDS;
-    this.shakeTime = 0.28;
-    this.shakeMagnitude = 8;
+    this.shakeTime = 0.14;
+    this.shakeMagnitude = 3.2;
     this.spawnBurst(this.x, this.y, '#FF5E6C', 24);
     this.spawnBurst(this.x, this.y, '#FFE066', 12);
     this.addFloatingText(this.x, this.y - 18, reason, '#FF8A94');

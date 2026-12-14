@@ -112,8 +112,8 @@ class SoundManager {
   }
 
   playSwitch(): void {
-    this.playTone(340, 0.06, 'square', 0.08, 0, 480);
-    this.playTone(620, 0.14, 'triangle', 0.11, 0.05, 780);
+    this.playTone(392, 0.07, 'sine', 0.09, 0, 523);
+    this.playTone(659, 0.14, 'triangle', 0.09, 0.05, 784);
   }
 
   playPortal(): void {
@@ -122,8 +122,9 @@ class SoundManager {
   }
 
   playDeath(): void {
-    this.playTone(260, 0.14, 'sawtooth', 0.13, 0, 95);
-    this.playTone(170, 0.24, 'square', 0.1, 0.06, 55);
+    // Soft mellow wooden bonk instead of harsh sawtooth buzz
+    this.playTone(250, 0.13, 'sine', 0.11, 0, 130);
+    this.playTone(170, 0.18, 'triangle', 0.08, 0.05, 95);
   }
 
   playClear(): void {
@@ -135,7 +136,7 @@ class SoundManager {
   }
 
   playRouletteTick(): void {
-    this.playTone(620 + Math.random() * 160, 0.035, 'square', 0.06);
+    this.playTone(540 + Math.random() * 140, 0.03, 'sine', 0.05);
   }
 
   playRouletteDone(): void {
@@ -154,13 +155,13 @@ class SoundManager {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    // Gentle cute 8-bit melody patterns per world
+    // Gentle healing music-box pentatonic melodies per world
     const patterns: Record<number, number[]> = {
-      1: [523, 0, 659, 784, 659, 0, 587, 523, 440, 0, 523, 659, 587, 0, 392, 0],
-      2: [440, 0, 554, 587, 659, 0, 587, 554, 440, 0, 392, 440, 554, 0, 440, 0],
-      3: [659, 0, 784, 988, 880, 0, 784, 659, 587, 0, 659, 784, 659, 0, 523, 0],
-      4: [330, 392, 440, 0, 494, 440, 392, 330, 294, 330, 392, 0, 440, 392, 330, 0],
-      5: [523, 659, 784, 988, 784, 659, 587, 784, 659, 784, 988, 1175, 988, 784, 659, 0],
+      1: [523, 0, 659, 0, 784, 659, 587, 0, 440, 0, 523, 0, 587, 523, 392, 0],
+      2: [440, 0, 523, 0, 659, 587, 523, 0, 392, 0, 440, 0, 523, 440, 392, 0],
+      3: [659, 0, 784, 0, 880, 784, 659, 0, 587, 0, 659, 0, 523, 587, 440, 0],
+      4: [392, 0, 440, 0, 523, 440, 392, 0, 330, 0, 392, 0, 440, 392, 330, 0],
+      5: [523, 0, 659, 784, 0, 659, 587, 0, 440, 523, 0, 659, 784, 0, 659, 0],
     };
 
     const tick = () => {
@@ -173,20 +174,20 @@ class SoundManager {
         const now = c.currentTime;
         const osc = c.createOscillator();
         const gain = c.createGain();
-        osc.type = 'triangle';
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(note, now);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.032, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        gain.gain.linearRampToValueAtTime(0.026, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
         osc.connect(gain);
         gain.connect(c.destination);
         osc.start(now);
-        osc.stop(now + 0.18);
+        osc.stop(now + 0.3);
       }
       this.bgmStep++;
     };
 
-    this.bgmTimer = window.setInterval(tick, 190);
+    this.bgmTimer = window.setInterval(tick, 260);
   }
 
   private stopBgmLoop(): void {

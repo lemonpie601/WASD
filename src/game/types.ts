@@ -20,10 +20,10 @@ export interface PlayerInfo {
 }
 
 export const PLAYER_PALETTE = [
-  { color: '#FF5E6C', accent: '#FFE0E3', label: 'P1', avatar: '🐿️' },
-  { color: '#3B9EFF', accent: '#DCF0FF', label: 'P2', avatar: '🐸' },
-  { color: '#2AC769', accent: '#D8FBE5', label: 'P3', avatar: '🐱' },
-  { color: '#FFAF24', accent: '#FFF1D1', label: 'P4', avatar: '🦊' },
+  { color: '#E67A73', accent: '#FCE8E6', label: 'P1', avatar: '🐿️' },
+  { color: '#64A8D8', accent: '#E4F2FC', label: 'P2', avatar: '🐸' },
+  { color: '#6DBB7C', accent: '#E5F6E8', label: 'P3', avatar: '🐱' },
+  { color: '#E8B14F', accent: '#FDF3DC', label: 'P4', avatar: '🦊' },
 ] as const;
 
 export interface PatrolObstacle {

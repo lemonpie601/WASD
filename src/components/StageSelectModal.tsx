@@ -40,15 +40,16 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
             justifyContent: 'space-between',
             alignItems: 'center',
             marginBottom: 14,
+            gap: 10,
           }}
         >
           <div>
-            <h2 className="font-display" style={{ margin: 0, fontSize: 24 }}>
-              🗺️ 월드 & 스테이지 선택 (총 {STAGES.length}스테이지)
+            <h2 className="font-display" style={{ margin: 0, fontSize: 28, color: 'var(--ink)' }}>
+              🗺️ 모험 지도 수첩 (총 {STAGES.length}스테이지)
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-              클리어 {totalCleared}/{STAGES.length} · 획득 별 ⭐ {totalStars}/{STAGES.length * 3}
-              {!canSelect && ' · (온라인 방에서는 호스트만 스테이지를 변경할 수 있습니다)'}
+            <p style={{ margin: '3px 0 0', fontSize: 16, color: 'var(--ink-muted)' }}>
+              클리어 {totalCleared}/{STAGES.length} · 모은 별 ⭐ {totalStars}/{STAGES.length * 3}
+              {!canSelect && ' · (온라인 방에서는 방장만 변경 가능)'}
             </p>
           </div>
           <button className="btn-ghost" onClick={onClose}>
@@ -80,16 +81,17 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
           style={{
             padding: '10px 14px',
             borderRadius: 14,
-            background: `linear-gradient(135deg, ${worldTheme.bgGradient[0]}, ${worldTheme.bgGradient[1]})`,
+            background: 'var(--paper-yellow)',
             marginBottom: 14,
-            border: '1px solid rgba(255,255,255,0.12)',
+            border: '2px dashed var(--ink)',
+            color: 'var(--ink)',
           }}
         >
-          <div style={{ fontWeight: 900, fontSize: 15 }}>
-            월드 {worldTheme.index}: {worldTheme.name}{' '}
-            <span style={{ opacity: 0.7, fontSize: 12 }}>({worldTheme.englishName})</span>
+          <div style={{ fontWeight: 700, fontSize: 19 }}>
+            🌿 월드 {worldTheme.index}: {worldTheme.name}{' '}
+            <span style={{ opacity: 0.7, fontSize: 15 }}>({worldTheme.englishName})</span>
           </div>
-          <div style={{ fontSize: 13, color: '#e2e8f0', marginTop: 3 }}>
+          <div style={{ fontSize: 16, color: 'var(--ink-muted)', marginTop: 2 }}>
             {worldTheme.description}
           </div>
         </div>
@@ -98,6 +100,8 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
           {worldStages.map(({ st, idx }) => {
             const p = progress[st.id];
             const isCurrent = idx === currentStageIdx;
+            const mapCols = st.grid[0]?.length ?? 0;
+            const mapRows = st.grid.length;
             return (
               <button
                 key={st.id}
@@ -118,12 +122,13 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
                 >
                   <span
                     style={{
-                      fontSize: 12,
-                      fontWeight: 900,
-                      padding: '2px 8px',
+                      fontSize: 14,
+                      fontWeight: 700,
+                      padding: '2px 9px',
                       borderRadius: 8,
                       background: worldTheme.badgeColor,
-                      color: '#fff',
+                      color: '#fffdf7',
+                      border: '1.5px solid var(--ink)',
                     }}
                   >
                     {st.id}
@@ -132,19 +137,19 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
                     {[1, 2, 3].map((s) => (
                       <Star
                         key={s}
-                        size={14}
-                        fill={(p?.stars ?? 0) >= s ? '#FACC15' : 'none'}
-                        color={(p?.stars ?? 0) >= s ? '#FACC15' : '#475569'}
+                        size={15}
+                        fill={(p?.stars ?? 0) >= s ? '#EAB308' : 'none'}
+                        color={(p?.stars ?? 0) >= s ? '#A16207' : '#B5A897'}
                       />
                     ))}
                   </div>
                 </div>
 
-                <div style={{ fontWeight: 900, fontSize: 15, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  {isCurrent && <MapPin size={14} color="#FACC15" />}
+                <div style={{ fontWeight: 700, fontSize: 19, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {isCurrent && <MapPin size={15} color="#D97706" />}
                   {st.name}
                 </div>
-                <div style={{ fontSize: 12, color: '#94a3b8', lineHeight: 1.35 }}>
+                <div style={{ fontSize: 15, color: 'var(--ink-muted)', lineHeight: 1.3 }}>
                   {st.subtitle}
                 </div>
 
@@ -152,17 +157,17 @@ export const StageSelectModal: React.FC<StageSelectModalProps> = ({
                   style={{
                     marginTop: 'auto',
                     paddingTop: 6,
-                    fontSize: 11,
-                    color: '#cbd5e1',
+                    fontSize: 14,
+                    color: 'var(--ink-muted)',
                     display: 'flex',
                     justifyContent: 'space-between',
                   }}
                 >
-                  <span>속도 {st.speed}</span>
+                  <span>크기 {mapCols}×{mapRows}</span>
                   <span>
                     {p?.cleared
                       ? `최고 ${p.bestTime?.toFixed(1)}s · 💀${p.minDeaths}`
-                      : '미도전'}
+                      : '도전 전'}
                   </span>
                 </div>
               </button>

@@ -102,25 +102,12 @@ export function renderGame(
 
   ctx.restore(); // End world-space camera transform
 
-  // 8. Screen-space atmospheric sunbeams / god rays (exact cozy storybook atmosphere!)
-  drawAtmosphere(ctx, theme, t);
+  // 8. Calm pinned paper minimap showing winding road, coins, goal, and Tori
+  drawMinimap(ctx, engine, theme);
 
-  // 9. Warp / Death screen flashes
-  if (engine.portalFlash > 0) {
-    ctx.fillStyle = `rgba(192, 132, 252, ${engine.portalFlash * 0.28})`;
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-  }
-  if (engine.phase === 'dead') {
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.18)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-  }
-
-  // 10. Minimap showing winding road, coins, goal, and Tori's live position!
-  drawMinimap(ctx, engine, theme, t);
-
-  // 11. Ready cue & stage tip banner
+  // 9. Ready cue & stage tip notebook memo banners (steady, zero flashing)
   if (engine.phase === 'ready') {
-    drawReadyCue(ctx, engine, t);
+    drawReadyCue(ctx, engine);
   }
 
   ctx.restore();
@@ -134,7 +121,7 @@ function drawTerrainAndRoads(
   endCol: number,
   startRow: number,
   endRow: number,
-  t: number
+  _t: number
 ) {
   const grid = engine.stage.grid;
 
@@ -168,14 +155,12 @@ function drawTerrainAndRoads(
           ctx.ellipse(tx + 24, ty + 24, 15, 9, 0.2, 0, Math.PI * 2);
           ctx.fill();
         } else if (theme.decorType === 'volcano' && h < 220) {
-          const glow = 0.4 + 0.35 * Math.sin(t * 3 + r + c);
-          ctx.fillStyle = `rgba(234, 88, 12, ${glow})`;
+          ctx.fillStyle = 'rgba(234, 88, 12, 0.48)';
           ctx.beginPath();
           ctx.ellipse(tx + 24, ty + 24, 14, 9, 0.4, 0, Math.PI * 2);
           ctx.fill();
         } else if (theme.decorType === 'space' && h < 240) {
-          const tw = 0.3 + 0.6 * Math.abs(Math.sin(t * 2.5 + h));
-          ctx.fillStyle = `rgba(224, 231, 255, ${tw})`;
+          ctx.fillStyle = 'rgba(224, 231, 255, 0.55)';
           ctx.beginPath();
           ctx.arc(tx + (h % 38) + 5, ty + ((h * 7) % 38) + 5, h % 3 === 0 ? 2 : 1.2, 0, Math.PI * 2);
           ctx.fill();
@@ -422,17 +407,16 @@ function drawSpecialRoadTiles(
         ctx.textAlign = 'center';
         ctx.fillText('START', cx, ty + TILE_SIZE - 7);
       } else if (ch === 'F') {
-        const pulse = (t * 2.5) % 1;
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+        ctx.fillStyle = 'rgba(244, 208, 111, 0.34)';
         ctx.fillRect(tx + 1, ty + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-        ctx.strokeStyle = `rgba(217, 119, 6, ${0.55 + 0.4 * Math.sin(t * 8)})`;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(180, 120, 40, 0.72)';
+        ctx.lineWidth = 2.2;
         for (let i = -1; i <= 1; i++) {
-          const ox = ((i * 12 + pulse * 12) % 28) - 14;
+          const ox = i * 11;
           ctx.beginPath();
-          ctx.moveTo(cx + ox - 5, cy - 9);
-          ctx.lineTo(cx + ox + 5, cy);
-          ctx.lineTo(cx + ox - 5, cy + 9);
+          ctx.moveTo(cx + ox - 4, cy - 8);
+          ctx.lineTo(cx + ox + 4, cy);
+          ctx.lineTo(cx + ox - 4, cy + 8);
           ctx.stroke();
         }
       } else if (ch === '1' || ch === '2') {
@@ -669,43 +653,32 @@ function drawGlowingEnergyOrb(
   x: number,
   y: number,
   r: number,
-  t: number
+  _t: number
 ) {
-  // Exact visual homage to the radiant cyan-blue energy orbs in WASD: The Adventure of Tori!
+  // Calm watercolor-soft blue energy sphere (zero harsh flicker)
   ctx.save();
   ctx.translate(x, y);
 
-  // Soft outer cyan halo
-  const halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.7);
-  halo.addColorStop(0, 'rgba(125, 249, 255, 0.9)');
-  halo.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
-  halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.45);
+  halo.addColorStop(0, 'rgba(130, 218, 245, 0.55)');
+  halo.addColorStop(1, 'rgba(130, 218, 245, 0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
+  ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
   ctx.fill();
 
-  // Bright cyan-white core sphere
   const core = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 2, 0, 0, r);
-  core.addColorStop(0, '#FFFFFF');
-  core.addColorStop(0.45, '#C7F9FF');
-  core.addColorStop(0.8, '#38BDF8');
-  core.addColorStop(1, '#0284C7');
+  core.addColorStop(0, '#F5FDFF');
+  core.addColorStop(0.55, '#9CE3F8');
+  core.addColorStop(1, '#3B9ED4');
   ctx.fillStyle = core;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // Animated crackling electric ring arcs
-  ctx.rotate(t * 5);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI * 2) / 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 2, a, a + 0.95);
-    ctx.stroke();
-  }
+  ctx.strokeStyle = '#2A6A94';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -726,10 +699,9 @@ function drawDynamicObstacles(
       const lState = evaluateLaserState(obs, t);
 
       if (lState.state === 'warning') {
-        const blink = 0.35 + 0.55 * Math.abs(Math.sin(t * 24));
-        ctx.strokeStyle = `rgba(251, 113, 133, ${blink})`;
-        ctx.lineWidth = 3.5;
-        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = 'rgba(225, 95, 95, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 6]);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
@@ -1078,17 +1050,8 @@ function drawTori(
     ctx.restore();
   }
 
-  // Danger halo when very close to terrain edge
-  if (engine.wallDanger > 0.35) {
-    ctx.strokeStyle = `rgba(239, 68, 68, ${engine.wallDanger * 0.85})`;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
   // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+  ctx.fillStyle = 'rgba(74, 59, 50, 0.24)';
   ctx.beginPath();
   ctx.ellipse(0, 14, 14, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -1127,56 +1090,41 @@ function drawTori(
   ctx.restore();
 }
 
-function drawAtmosphere(ctx: CanvasRenderingContext2D, theme: WorldTheme, t: number) {
-  // Diagonal warm sunlight god-rays (just like the reference screenshot!)
-  ctx.save();
-  ctx.fillStyle = theme.sunbeamColor;
-  const drift = Math.sin(t * 0.4) * 18;
-  const beams = [
-    { x: 110 + drift, w: 95 },
-    { x: 350 - drift * 0.6, w: 130 },
-    { x: 640 + drift * 0.8, w: 85 },
-    { x: 840 - drift * 0.5, w: 70 },
-  ];
-  for (const b of beams) {
-    ctx.beginPath();
-    ctx.moveTo(b.x, 0);
-    ctx.lineTo(b.x + b.w, 0);
-    ctx.lineTo(b.x + b.w + 260, CANVAS_HEIGHT);
-    ctx.lineTo(b.x + 260, CANVAS_HEIGHT);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 function drawMinimap(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
-  theme: WorldTheme,
-  t: number
+  theme: WorldTheme
 ) {
-  const maxW = 166;
-  const maxH = 108;
+  const maxW = 176;
+  const maxH = 116;
   const scale = Math.min(maxW / engine.cols, maxH / engine.rows);
   const mw = Math.round(engine.cols * scale);
   const mh = Math.round(engine.rows * scale);
-  const pad = 7;
+  const pad = 8;
   const x0 = CANVAS_WIDTH - mw - pad * 2 - 12;
   const y0 = 12;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  roundRectPath(ctx, x0, y0, mw + pad * 2, mh + pad * 2, 12);
+  // Cozy cream sketchbook sticky-note minimap
+  ctx.fillStyle = 'rgba(252, 247, 234, 0.92)';
+  roundRectPath(ctx, x0, y0, mw + pad * 2, mh + pad * 2, 10);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#4A3B32';
+  ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Tiny sage masking tape on top of minimap
+  ctx.fillStyle = 'rgba(155, 200, 140, 0.78)';
+  ctx.fillRect(x0 + (mw + pad * 2) / 2 - 18, y0 - 5, 36, 9);
 
   const ox = x0 + pad;
   const oy = y0 + pad;
 
-  // Draw carved road silhouette
+  // Soft terrain backdrop
+  ctx.fillStyle = 'rgba(130, 165, 115, 0.28)';
+  ctx.fillRect(ox, oy, mw, mh);
+
+  // Carved road silhouette
   ctx.fillStyle = theme.roadBase;
   for (let r = 0; r < engine.rows; r++) {
     const row = engine.stage.grid[r];
@@ -1188,29 +1136,29 @@ function drawMinimap(
   }
 
   // Remaining coins
-  ctx.fillStyle = '#FDE047';
+  ctx.fillStyle = '#D97706';
   for (const coin of engine.coins) {
     if (coin.collected) continue;
     ctx.beginPath();
-    ctx.arc(ox + (coin.x / TILE_SIZE) * scale, oy + (coin.y / TILE_SIZE) * scale, 2.3, 0, Math.PI * 2);
+    ctx.arc(ox + (coin.x / TILE_SIZE) * scale, oy + (coin.y / TILE_SIZE) * scale, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Goal marker
-  ctx.fillStyle = engine.allCoinsCollected() ? '#4ADE80' : '#F97316';
+  ctx.fillStyle = engine.allCoinsCollected() ? '#2E8B57' : '#C2410C';
   ctx.beginPath();
   ctx.arc(
     ox + (engine.goalPos.x / TILE_SIZE) * scale,
     oy + (engine.goalPos.y / TILE_SIZE) * scale,
-    3.2,
+    3.1,
     0,
     Math.PI * 2
   );
   ctx.fill();
 
   // Current camera viewport box
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(74, 59, 50, 0.55)';
+  ctx.lineWidth = 1.2;
   ctx.strokeRect(
     ox + (engine.camX / TILE_SIZE) * scale,
     oy + (engine.camY / TILE_SIZE) * scale,
@@ -1218,13 +1166,12 @@ function drawMinimap(
     (CANVAS_HEIGHT / TILE_SIZE) * scale
   );
 
-  // Tori live dot
-  const pulse = 2.8 + 0.9 * Math.sin(t * 9);
-  ctx.fillStyle = '#FF5E6C';
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 1.3;
+  // Steady Tori dot
+  ctx.fillStyle = '#E05A5A';
+  ctx.strokeStyle = '#FFFDF5';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(ox + (engine.x / TILE_SIZE) * scale, oy + (engine.y / TILE_SIZE) * scale, pulse, 0, Math.PI * 2);
+  ctx.arc(ox + (engine.x / TILE_SIZE) * scale, oy + (engine.y / TILE_SIZE) * scale, 3.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -1285,38 +1232,42 @@ function drawFloatingTexts(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   }
 }
 
-function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine, t: number) {
-  const pulse = 0.88 + 0.12 * Math.sin(t * 5);
+function drawReadyCue(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   ctx.save();
-  ctx.globalAlpha = pulse;
-  const bx = CANVAS_WIDTH / 2 - 40;
-  const by = 38;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-  roundRectPath(ctx, bx - 185, by - 19, 370, 38, 19);
+  const bx = CANVAS_WIDTH / 2 - 54;
+  const by = 36;
+  const readyText = '✏️ 방향키(W A S D)를 누르면 출발해요! (정지 불가)';
+  ctx.font = '700 18px Gaegu, Jua, sans-serif';
+  const readyW = Math.max(390, ctx.measureText(readyText).width + 44);
+  // Warm cream notebook memo banner (steady, zero flashing)
+  ctx.fillStyle = 'rgba(253, 248, 235, 0.94)';
+  roundRectPath(ctx, bx - readyW / 2, by - 18, readyW, 36, 14);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#4A3B32';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 15px Jua, Nunito, sans-serif';
+  ctx.fillStyle = '#4A3B32';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('방향키(W A S D)를 누르면 즉시 출발! (정지 불가)', bx, by);
+  ctx.fillText(readyText, bx, by + 1);
   ctx.restore();
 
   if (engine.stage.tip) {
     ctx.save();
-    ctx.font = '700 13px Nunito, sans-serif';
-    const tipText = `💡 ${engine.stage.tip}`;
-    const pillW = Math.min(CANVAS_WIDTH - 48, Math.max(360, ctx.measureText(tipText).width + 38));
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-    roundRectPath(ctx, CANVAS_WIDTH / 2 - pillW / 2, CANVAS_HEIGHT - 44, pillW, 30, 15);
+    ctx.font = '700 16px Gaegu, Nunito, sans-serif';
+    const tipText = `📝 ${engine.stage.tip}`;
+    const pillW = Math.min(CANVAS_WIDTH - 48, Math.max(360, ctx.measureText(tipText).width + 40));
+    ctx.fillStyle = 'rgba(254, 246, 214, 0.94)';
+    roundRectPath(ctx, CANVAS_WIDTH / 2 - pillW / 2, CANVAS_HEIGHT - 44, pillW, 32, 12);
     ctx.fill();
-    ctx.fillStyle = '#FDE047';
+    ctx.strokeStyle = '#4A3B32';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = '#4A3B32';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(tipText, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 29);
+    ctx.fillText(tipText, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 27);
     ctx.restore();
   }
 }

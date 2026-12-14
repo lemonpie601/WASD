@@ -394,8 +394,8 @@ export const App: React.FC = () => {
           }
         } else if (ev.kind === 'death') {
           sound.playDeath();
-          eng.shakeTime = 0.28;
-          eng.shakeMagnitude = 8;
+          eng.shakeTime = 0.14;
+          eng.shakeMagnitude = 3.2;
           if (ev.x !== undefined && ev.y !== undefined) {
             eng.spawnBurst(ev.x, ev.y, '#FF5E6C', 24);
             if (ev.reason) eng.addFloatingText(ev.x, ev.y - 16, ev.reason, '#FF8A94');

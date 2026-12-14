@@ -35,7 +35,6 @@ interface LobbyViewProps {
   stageIdx: number;
   onOpenStageSelect: () => void;
   onStartGame: () => void;
-  // Online state
   netRole: 'none' | 'host' | 'guest';
   netStatus: 'idle' | 'connecting' | 'connected' | 'error';
   netDetail: string;
@@ -103,7 +102,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   return (
     <div className="lobby-container">
-      {/* Hero Banner */}
+      {/* Notebook Hero Banner */}
       <div className="hero-header">
         <div className="hero-brand">
           <div className="tori-logo-badge">
@@ -114,35 +113,35 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             />
           </div>
           <div>
-            <h1 className="hero-title font-display">WASD : 토리의 모험</h1>
+            <h1 className="hero-title font-display">✏️ WASD : 토리의 모험 일기</h1>
             <p className="hero-sub">
-              2~4인이 W·A·S·D를 나눠 맡아 멈추지 않는 토리를 조종하는 8방향 극악 협동 아케이드!
+              2~4인이 W·A·S·D를 나눠 맡아 멈추지 않는 토리와 떠나는 8방향 힐링 협동 산책!
             </p>
           </div>
         </div>
 
         <div className="mini-wasd-hero" aria-hidden="true">
           <div />
-          <div className="hero-keycap" style={{ background: '#FF5E6C' }}>
+          <div className="hero-keycap" style={{ background: '#E67A73' }}>
             W
           </div>
           <div />
-          <div className="hero-keycap" style={{ background: '#3B9EFF' }}>
+          <div className="hero-keycap" style={{ background: '#64A8D8' }}>
             A
           </div>
-          <div className="hero-keycap" style={{ background: '#2AC769' }}>
+          <div className="hero-keycap" style={{ background: '#6DBB7C' }}>
             S
           </div>
-          <div className="hero-keycap" style={{ background: '#FFAF24' }}>
+          <div className="hero-keycap" style={{ background: '#E8B14F' }}>
             D
           </div>
         </div>
       </div>
 
-      {/* Main Two-Column Lobby Grid */}
+      {/* Main Two-Column Sketchbook Grid */}
       <div className="lobby-grid">
         {/* Left Card: Mode & Connection Setup */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           <div className="mode-tabs">
             <button
               className={`mode-tab ${mode === 'online' ? 'active' : ''}`}
@@ -161,7 +160,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {mode === 'online' ? (
             <>
               <div>
-                <label className="field-label">내 닉네임</label>
+                <label className="field-label">✏️ 내 이름</label>
                 <input
                   className="text-input"
                   value={nickname}
@@ -173,9 +172,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
 
               {netRole === 'none' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
                   <button className="btn-primary" onClick={onHostRoom} style={{ width: '100%' }}>
-                    <Wifi size={18} /> 새 멀티플레이 방 만들기 (초대 코드 생성)
+                    <Wifi size={18} /> 새 방 만들기 (초대 코드 생성)
                   </button>
 
                   <div
@@ -183,14 +182,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 10,
-                      color: '#64748b',
-                      fontSize: 12,
-                      fontWeight: 800,
+                      color: 'var(--ink-muted)',
+                      fontSize: 15,
+                      fontWeight: 700,
                     }}
                   >
-                    <div style={{ flex: 1, height: 1, background: 'rgba(148,163,184,0.2)' }} />
-                    <span>또는 친구의 초대 코드로 참가</span>
-                    <div style={{ flex: 1, height: 1, background: 'rgba(148,163,184,0.2)' }} />
+                    <div style={{ flex: 1, borderTop: '2px dashed rgba(74,59,50,0.22)' }} />
+                    <span>또는 친구 초대 코드로 참가</span>
+                    <div style={{ flex: 1, borderTop: '2px dashed rgba(74,59,50,0.22)' }} />
                   </div>
 
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -200,9 +199,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         textTransform: 'uppercase',
                         letterSpacing: '0.16em',
                         textAlign: 'center',
-                        fontSize: 18,
+                        fontSize: 20,
                       }}
-                      placeholder="코드 입력 (예: K7M9P)"
+                      placeholder="코드 (예: K7M9P)"
                       maxLength={8}
                       value={joinCodeInput}
                       onChange={(e) => onJoinCodeInputChange(e.target.value.toUpperCase())}
@@ -222,30 +221,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      fontSize: 13,
-                      fontWeight: 800,
+                      fontSize: 16,
+                      fontWeight: 700,
                     }}
                   >
-                    <span style={{ color: '#7dd3fc' }}>
-                      {netRole === 'host' ? '👑 방장 (Host)' : '🎮 참가자 (Guest)'} · 초대 코드
+                    <span>
+                      {netRole === 'host' ? '👑 방장 (Host)' : '🌿 참가자 (Guest)'} · 초대 코드
                     </span>
-                    <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '4px 10px' }}>
-                      <LogOut size={13} /> 나가기
+                    <button className="btn-danger" onClick={onLeaveRoom} style={{ padding: '3px 9px' }}>
+                      <LogOut size={14} /> 나가기
                     </button>
                   </div>
                   <div className="invite-code-big">{roomCode}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     <button className="btn-ghost" onClick={copyCode}>
-                      {copiedCode ? <Check size={14} color="#4ADE80" /> : <Copy size={14} />}
-                      {copiedCode ? '코드 복사됨!' : '코드 복사'}
+                      {copiedCode ? <Check size={15} color="#2E7D32" /> : <Copy size={15} />}
+                      {copiedCode ? '복사 완료!' : '코드 복사'}
                     </button>
                     <button className="btn-blue" onClick={copyInviteLink}>
-                      {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
-                      {copiedLink ? '초대 링크 복사됨!' : '초대 링크 복사'}
+                      {copiedLink ? <Check size={15} /> : <Link2 size={15} />}
+                      {copiedLink ? '링크 복사됨!' : '초대 링크 복사'}
                     </button>
                   </div>
-                  <div style={{ fontSize: 12, color: '#cbd5e1', textAlign: 'center' }}>
-                    친구에게 코드나 링크를 보내면 최대 4명까지 함께 플레이할 수 있어요!
+                  <div style={{ fontSize: 15, color: 'var(--ink-muted)', textAlign: 'center' }}>
+                    친구에게 코드나 링크를 보내 최대 4명이 함께 산책해 보세요!
                   </div>
                 </div>
               )}
@@ -253,22 +252,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {netDetail && (
                 <div
                   style={{
-                    padding: '9px 12px',
+                    padding: '8px 12px',
                     borderRadius: 12,
-                    fontSize: 13,
+                    fontSize: 16,
                     fontWeight: 700,
+                    border: '2px solid var(--ink)',
                     background:
                       netStatus === 'error'
-                        ? 'rgba(239, 68, 68, 0.2)'
+                        ? 'var(--paper-peach)'
                         : netStatus === 'connected'
-                          ? 'rgba(34, 197, 94, 0.16)'
-                          : 'rgba(56, 189, 248, 0.16)',
-                    color:
-                      netStatus === 'error'
-                        ? '#fca5a5'
-                        : netStatus === 'connected'
-                          ? '#86efac'
-                          : '#bae6fd',
+                          ? 'var(--paper-mint)'
+                          : 'var(--paper-sky)',
+                    color: 'var(--ink)',
                   }}
                 >
                   {netDetail}
@@ -278,7 +273,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           ) : (
             <>
               <div>
-                <label className="field-label">로컬 협동 인원 (한 키보드 공유)</label>
+                <label className="field-label">🌿 로컬 협동 인원 (한 키보드 공유)</label>
                 <div className="count-pills">
                   {[1, 2, 3, 4].map((n) => (
                     <button
@@ -296,19 +291,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 style={{
                   padding: '12px 14px',
                   borderRadius: 14,
-                  background: 'rgba(15, 23, 42, 0.65)',
-                  border: '1px solid rgba(148,163,184,0.18)',
-                  fontSize: 13,
-                  color: '#cbd5e1',
-                  lineHeight: 1.55,
+                  background: 'var(--paper-yellow)',
+                  border: '2px dashed var(--ink)',
+                  fontSize: 16,
+                  color: 'var(--ink)',
+                  lineHeight: 1.5,
                 }}
               >
-                <div style={{ fontWeight: 900, color: '#fde047', marginBottom: 4 }}>
-                  🎯 플레이 규칙
-                </div>
-                • 출발하면 <b>절대 멈출 수 없습니다!</b> 오직 방향 전환만 가능해요.
-                <br />• 두 플레이어가 동시에 누르면 <b>8방향 대각선</b> 이동이 됩니다!
-                <br />• <b>벽에 살짝만 스쳐도 즉시 사망!</b> 모든 코인을 모아 골인하세요.
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>📒 토리 산책 수칙</div>
+                • 출발하면 <b>절대 멈출 수 없어요!</b> 방향 전환만 가능합니다.
+                <br />• 두 사람이 동시에 누르면 <b>8방향 대각선</b> 이동!
+                <br />• <b>길 밖 지형이나 장애물에 스치면 즉사!</b> 코인을 다 모아 골인하세요.
               </div>
             </>
           )}
@@ -316,7 +309,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {/* Game Rules & Speed */}
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div>
-              <label className="field-label">키 랜덤 재추첨 규칙</label>
+              <label className="field-label">🎲 키 랜덤 재추첨 규칙</label>
               <div className="rules-bar">
                 {(
                   [
@@ -339,13 +332,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
             <div>
               <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Gauge size={13} /> 이동 속도 배율
+                <Gauge size={14} /> 이동 속도 배율
               </label>
               <div className="rules-bar">
                 {[
-                  [0.85, '0.85x 여유'],
+                  [0.85, '0.85x 천천히'],
                   [1.0, '1.0x 표준'],
-                  [1.2, '1.2x 고속 🔥'],
+                  [1.2, '1.2x 빠르게 🔥'],
                 ].map(([val, label]) => (
                   <button
                     key={String(val)}
@@ -362,18 +355,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Right Card: Player Roster & Random Key Roulette + Stage Launch */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="card-title font-display" style={{ margin: 0 }}>
-              <Users size={20} color="#38BDF8" /> 참가자 & 랜덤 WASD 배정 ({players.length}/4)
+              <Users size={20} /> 참가자 & WASD 뽑기 ({players.length}/4)
             </h2>
             <button
               className="btn-amber"
               disabled={!canControl || players.length < 2 || isShuffling}
               onClick={onShuffleKeys}
-              style={{ padding: '7px 12px', fontSize: 13 }}
+              style={{ padding: '6px 12px', fontSize: 16 }}
             >
-              <Shuffle size={14} /> 키 추첨!
+              <Shuffle size={15} /> 키 추첨!
             </button>
           </div>
 
@@ -384,11 +377,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 return (
                   <div key={slotIdx} className="player-row empty">
                     <div className="player-info-left">
-                      <div className="player-avatar" style={{ background: 'rgba(148,163,184,0.15)' }}>
+                      <div className="player-avatar" style={{ background: 'var(--paper-soft)' }}>
                         ＋
                       </div>
-                      <span style={{ fontSize: 13, color: '#94a3b8' }}>
-                        {mode === 'online' ? '초대 코드로 친구 대기 중...' : '빈 슬롯'}
+                      <span style={{ fontSize: 16, color: 'var(--ink-muted)' }}>
+                        {mode === 'online' ? '초대 코드로 친구 기다리는 중...' : '빈 자리'}
                       </span>
                     </div>
                   </div>
@@ -396,16 +389,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               }
 
               return (
-                <div
-                  key={p.id}
-                  className="player-row"
-                  style={{ borderColor: `${p.color}55` }}
-                >
+                <div key={p.id} className="player-row">
                   <div className="player-info-left">
-                    <div
-                      className="player-avatar"
-                      style={{ background: `${p.color}30`, border: `2px solid ${p.color}` }}
-                    >
+                    <div className="player-avatar" style={{ background: p.accent }}>
                       {p.avatar}
                     </div>
                     <div style={{ minWidth: 0 }}>
@@ -417,20 +403,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                           style={{
                             background: 'transparent',
                             border: 'none',
-                            borderBottom: '1px dashed rgba(255,255,255,0.2)',
-                            color: '#fff',
-                            fontWeight: 800,
-                            fontSize: 14,
-                            width: 110,
+                            borderBottom: '2px dashed rgba(74,59,50,0.35)',
+                            color: 'var(--ink)',
+                            fontWeight: 700,
+                            fontSize: 18,
+                            width: 115,
                             outline: 'none',
                           }}
                         />
                       ) : (
-                        <div style={{ fontWeight: 800, fontSize: 14, color: '#fff' }}>
-                          {p.name} {p.isHost && <span style={{ color: '#FACC15' }}>👑</span>}
+                        <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>
+                          {p.name} {p.isHost && <span>👑</span>}
                         </div>
                       )}
-                      <div style={{ fontSize: 11, color: p.color, fontWeight: 800 }}>
+                      <div style={{ fontSize: 14, color: 'var(--ink-muted)', fontWeight: 700 }}>
                         담당 키 {p.assignedKeys.length}개
                       </div>
                     </div>
@@ -452,13 +438,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             })}
           </div>
 
-          {/* Selected Stage Card */}
+          {/* Selected Stage Notebook Card */}
           <div
             style={{
               padding: '12px 14px',
               borderRadius: 16,
-              background: `linear-gradient(135deg, ${worldTheme.bgGradient[0]}, ${worldTheme.bgGradient[1]})`,
-              border: '1px solid rgba(255,255,255,0.16)',
+              background: 'var(--paper-mint)',
+              border: '2px solid var(--ink)',
+              boxShadow: '3px 3px 0px var(--shadow-paper)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -471,40 +458,43 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <span className="world-pill" style={{ background: worldTheme.badgeColor }}>
                   W{worldTheme.index} · {stage.id}
                 </span>
-                <span style={{ fontWeight: 900, fontSize: 15 }}>{stage.name}</span>
+                <span style={{ fontWeight: 700, fontSize: 19, color: 'var(--ink)' }}>
+                  {stage.name}
+                </span>
               </div>
-              <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>
-                {worldTheme.name} · 총 {STAGES.length}개 스테이지 수록
+              <div style={{ fontSize: 15, color: 'var(--ink-muted)', marginTop: 3 }}>
+                {worldTheme.name} · 대형 코스 총 {STAGES.length}개 수록
               </div>
             </div>
 
             <button className="btn-ghost" onClick={onOpenStageSelect}>
-              <Map size={15} /> 맵 선택
+              <Map size={15} /> 맵 고르기
             </button>
           </div>
 
           {isGuest ? (
             <div
               style={{
-                padding: '14px',
+                padding: '12px',
                 borderRadius: 14,
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1px solid rgba(56, 189, 248, 0.35)',
+                background: 'var(--paper-sky)',
+                border: '2px dashed var(--ink)',
                 textAlign: 'center',
-                fontWeight: 800,
-                color: '#bae6fd',
+                fontWeight: 700,
+                color: 'var(--ink)',
+                fontSize: 18,
               }}
             >
-              ⏳ 방장이 게임을 시작할 때까지 기다리는 중...
+              ☕ 방장이 출발 버튼을 누를 때까지 잠시 기다려 주세요...
             </div>
           ) : (
             <button
               className="btn-primary"
               disabled={!canStart}
               onClick={onStartGame}
-              style={{ width: '100%', padding: '15px', fontSize: 18 }}
+              style={{ width: '100%', padding: '13px', fontSize: 22 }}
             >
-              <Play size={20} fill="#ffffff" /> 모험 시작하기! ({stage.id} {stage.name})
+              <Play size={20} fill="#273b22" /> 모험 출발하기! ({stage.id} {stage.name})
             </button>
           )}
         </div>

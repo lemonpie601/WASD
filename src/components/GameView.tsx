@@ -18,10 +18,10 @@ import {
 } from 'lucide-react';
 
 const QUICK_EMOTES = [
-  { key: '1', text: '화이팅! 🔥' },
+  { key: '1', text: '화이팅! 🌿' },
   { key: '2', text: '대각선! ↗️' },
-  { key: '3', text: '죄송해요! 😅' },
-  { key: '4', text: '나이스! ✨' },
+  { key: '3', text: '앗 죄송! 😅' },
+  { key: '4', text: '좋았어! ✨' },
 ];
 
 interface GameViewProps {
@@ -128,7 +128,6 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const activeSet = new Set(activeKeys);
 
-  // Star preview for cleared modal
   const earnedStars =
     hudStats.deaths === 0 && hudStats.time <= stage.parTime * 1.2
       ? 3
@@ -140,7 +139,7 @@ export const GameView: React.FC<GameViewProps> = ({
     const owner = getKeyOwner(players, k);
     const pressed = activeSet.has(k);
     const isMine = mode === 'local' || myKeys.includes(k);
-    const bg = owner?.color ?? '#334155';
+    const bg = owner?.color ?? '#94A3B8';
 
     return (
       <button
@@ -156,8 +155,8 @@ export const GameView: React.FC<GameViewProps> = ({
         onPointerLeave={() => onVirtualKey(k, false)}
         onPointerCancel={() => onVirtualKey(k, false)}
       >
-        <span style={{ fontSize: 16, lineHeight: 1 }}>
-          {k} <span style={{ fontSize: 12 }}>{KEY_ARROWS[k]}</span>
+        <span style={{ fontSize: 18, lineHeight: 1 }}>
+          {k} <span style={{ fontSize: 13 }}>{KEY_ARROWS[k]}</span>
         </span>
         <span className="live-key-owner">
           {owner ? `${owner.avatar}${owner.name}` : '-'}
@@ -168,25 +167,26 @@ export const GameView: React.FC<GameViewProps> = ({
 
   return (
     <div className="game-shell">
-      {/* Top HUD Bar */}
+      {/* Top Notebook HUD Bar */}
       <div className="hud-top">
         <div className="hud-stage-info">
           <span className="world-pill" style={{ background: worldTheme.badgeColor }}>
             {stage.id} · {worldTheme.name}
           </span>
-          <strong className="font-display" style={{ fontSize: 18 }}>
+          <strong className="font-display" style={{ fontSize: 22, color: 'var(--ink)' }}>
             {stage.name}
           </strong>
           {mode === 'online' && roomCode && (
             <span
               style={{
-                fontSize: 12,
-                fontWeight: 900,
-                padding: '3px 9px',
-                borderRadius: 8,
-                background: 'rgba(56,189,248,0.18)',
-                color: '#7dd3fc',
-                letterSpacing: '0.1em',
+                fontSize: 15,
+                fontWeight: 700,
+                padding: '2px 9px',
+                borderRadius: 9,
+                background: 'var(--paper-sky)',
+                border: '1.5px solid var(--ink)',
+                color: 'var(--ink)',
+                letterSpacing: '0.08em',
               }}
             >
               방 {roomCode}
@@ -195,13 +195,13 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
 
         <div className="hud-stats">
-          <span className="stat-chip" style={{ color: '#FDE047' }}>
+          <span className="stat-chip" style={{ background: 'var(--paper-yellow)' }}>
             🪙 {hudStats.coins}/{hudStats.totalCoins}
           </span>
-          <span className="stat-chip" style={{ color: '#7DD3FC' }}>
+          <span className="stat-chip" style={{ background: 'var(--paper-sky)' }}>
             ⏱️ {hudStats.time.toFixed(1)}s
           </span>
-          <span className="stat-chip" style={{ color: '#FCA5A5' }}>
+          <span className="stat-chip" style={{ background: 'var(--paper-peach)' }}>
             💀 {hudStats.deaths}
           </span>
         </div>
@@ -212,20 +212,20 @@ export const GameView: React.FC<GameViewProps> = ({
           </button>
           {isHostOrLocal && players.length >= 2 && (
             <button className="btn-ghost" onClick={onShuffleKeys} title="키 랜덤 재추첨">
-              <Shuffle size={14} /> 키 재추첨
+              <Shuffle size={14} /> 재추첨
             </button>
           )}
           <button className="btn-ghost" onClick={onOpenStageSelect}>
-            <Map size={14} /> 맵
+            <Map size={14} /> 지도
           </button>
           <button className="btn-ghost" onClick={onToggleSfx} title="효과음 켜기/끄기">
-            {sfxMuted ? <VolumeX size={14} color="#f87171" /> : <Volume2 size={14} color="#4ade80" />}
+            {sfxMuted ? <VolumeX size={15} color="#C2410C" /> : <Volume2 size={15} color="#2E7D32" />}
           </button>
-          <button className="btn-ghost" onClick={onToggleBgm} title="배경음악 켜기/끄기">
-            <Music size={14} color={bgmMuted ? '#94a3b8' : '#facc15'} />
+          <button className="btn-ghost" onClick={onToggleBgm} title="힐링 배경음악 켜기/끄기">
+            <Music size={15} color={bgmMuted ? '#8D7B6C' : '#B45309'} />
           </button>
           <button className="btn-ghost" onClick={onBackToLobby}>
-            <Home size={14} /> 로비
+            <Home size={14} /> 수첩
           </button>
         </div>
       </div>
@@ -234,14 +234,14 @@ export const GameView: React.FC<GameViewProps> = ({
       {mode === 'online' && myPlayer && (
         <div className="your-key-banner">
           <span>
-            🎮 당신의 담당 키:{' '}
+            ✏️ 내 담당 키:{' '}
             {myKeys.map((k) => `[${k} ${KEY_ARROWS[k]}]`).join(' ')}
             {myKeys.length === 1
-              ? '  (방향키 또는 스페이스바도 사용 가능!)'
-              : '  (해당 방향키도 사용 가능!)'}
+              ? '  (방향키 · 스페이스바도 가능!)'
+              : '  (해당 방향키도 가능!)'}
           </span>
-          <span style={{ fontSize: 12, color: '#cbd5e1' }}>
-            팀원과 동시에 누르면 대각선 이동!
+          <span style={{ fontSize: 15, color: 'var(--ink-muted)' }}>
+            친구와 동시에 누르면 대각선으로 걸어요!
           </span>
         </div>
       )}
@@ -258,23 +258,23 @@ export const GameView: React.FC<GameViewProps> = ({
         {/* Shuffle notification toast */}
         {shuffleToast && (
           <div className="shuffle-toast">
-            <Shuffle size={18} color="#FACC15" />
-            <span className="font-display" style={{ fontSize: 16, color: '#FEF08A' }}>
+            <Shuffle size={18} color="#4A3B32" />
+            <span className="font-display" style={{ fontSize: 18, color: 'var(--ink)' }}>
               {shuffleToast}
             </span>
           </div>
         )}
 
-        {/* Stage Clear Overlay */}
+        {/* Stage Clear Notebook Stamp Overlay */}
         {hudStats.phase === 'cleared' && (
           <div className="overlay-backdrop">
             <div className="clear-card">
-              <div style={{ fontSize: 38, marginBottom: 4 }}>🎉</div>
-              <h2 className="font-display" style={{ margin: 0, fontSize: 28, color: '#FDE047' }}>
+              <div style={{ fontSize: 40, marginBottom: 4 }}>🌼</div>
+              <h2 className="font-display" style={{ margin: 0, fontSize: 32, color: 'var(--ink)' }}>
                 스테이지 {stage.id} 클리어!
               </h2>
-              <p style={{ margin: '4px 0 14px', color: '#cbd5e1', fontSize: 14 }}>
-                {stage.name} · 완벽한 협동이었어요!
+              <p style={{ margin: '4px 0 14px', color: 'var(--ink-muted)', fontSize: 18 }}>
+                {stage.name} · 정말 멋진 호흡이었어요!
               </p>
 
               <div
@@ -288,9 +288,9 @@ export const GameView: React.FC<GameViewProps> = ({
                 {[1, 2, 3].map((s) => (
                   <Star
                     key={s}
-                    size={34}
-                    fill={earnedStars >= s ? '#FACC15' : 'none'}
-                    color={earnedStars >= s ? '#FACC15' : '#475569'}
+                    size={36}
+                    fill={earnedStars >= s ? '#EAB308' : 'none'}
+                    color={earnedStars >= s ? '#A16207' : '#C5B8A5'}
                   />
                 ))}
               </div>
@@ -303,11 +303,11 @@ export const GameView: React.FC<GameViewProps> = ({
                   marginBottom: 18,
                 }}
               >
-                <div className="stat-chip" style={{ justifyContent: 'center', padding: 10 }}>
-                  ⏱️ 기록: {hudStats.time.toFixed(2)}s
+                <div className="stat-chip" style={{ justifyContent: 'center', padding: 9, background: 'var(--paper-sky)' }}>
+                  ⏱️ 기록 {hudStats.time.toFixed(2)}s
                 </div>
-                <div className="stat-chip" style={{ justifyContent: 'center', padding: 10 }}>
-                  💀 사망: {hudStats.deaths}회
+                <div className="stat-chip" style={{ justifyContent: 'center', padding: 9, background: 'var(--paper-peach)' }}>
+                  💀 실수 {hudStats.deaths}회
                 </div>
               </div>
 
@@ -319,7 +319,7 @@ export const GameView: React.FC<GameViewProps> = ({
                       onClick={onNextStage}
                       style={{ width: '100%' }}
                     >
-                      다음 스테이지 ({STAGES[stageIdx + 1].id}) <ArrowRight size={18} />
+                      다음 코스 ({STAGES[stageIdx + 1].id}) <ArrowRight size={18} />
                     </button>
                   ) : (
                     <div
@@ -327,12 +327,13 @@ export const GameView: React.FC<GameViewProps> = ({
                       style={{
                         padding: 12,
                         borderRadius: 12,
-                        background: 'rgba(250, 204, 21, 0.2)',
-                        color: '#FDE047',
-                        fontSize: 18,
+                        background: 'var(--paper-yellow)',
+                        border: '2px solid var(--ink)',
+                        color: 'var(--ink)',
+                        fontSize: 20,
                       }}
                     >
-                      🏆 모든 25개 스테이지 완전 정복!! 🏆
+                      🏆 25개 대형 코스 전부 정복!! 🏆
                     </div>
                   )}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -340,13 +341,13 @@ export const GameView: React.FC<GameViewProps> = ({
                       <RotateCcw size={14} /> 다시 도전
                     </button>
                     <button className="btn-ghost" onClick={onOpenStageSelect}>
-                      <Map size={14} /> 스테이지 선택
+                      <Map size={14} /> 지도 보기
                     </button>
                   </div>
                 </div>
               ) : (
-                <div style={{ color: '#bae6fd', fontWeight: 800, fontSize: 14 }}>
-                  ⏳ 방장이 다음 스테이지로 이동하는 중...
+                <div style={{ color: 'var(--ink-muted)', fontWeight: 700, fontSize: 17 }}>
+                  ☕ 방장이 다음 페이지를 펼치는 중...
                 </div>
               )}
             </div>
@@ -356,7 +357,6 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {/* Bottom Live WASD + Team Roster + Emotes */}
       <div className="hud-bottom">
-        {/* Live WASD Cluster */}
         <div className="live-wasd-pad">
           <div />
           {renderLiveKey('W')}
@@ -366,24 +366,19 @@ export const GameView: React.FC<GameViewProps> = ({
           {renderLiveKey('D')}
         </div>
 
-        {/* Team Roster with floating emotes */}
         <div className="players-strip">
           {players.map((p) => {
             const latestEmote = [...emotes]
               .reverse()
               .find((em) => em.playerId === p.id);
             return (
-              <div
-                key={p.id}
-                className="player-chip"
-                style={{ borderColor: `${p.color}66` }}
-              >
+              <div key={p.id} className="player-chip">
                 {latestEmote && (
                   <div className="emote-bubble">{latestEmote.text}</div>
                 )}
-                <span style={{ fontSize: 18 }}>{p.avatar}</span>
+                <span style={{ fontSize: 20 }}>{p.avatar}</span>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 900, color: '#fff' }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
                     {p.name}
                   </div>
                   <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
@@ -391,12 +386,13 @@ export const GameView: React.FC<GameViewProps> = ({
                       <span
                         key={k}
                         style={{
-                          fontSize: 10,
-                          fontWeight: 900,
-                          padding: '1px 5px',
-                          borderRadius: 5,
-                          background: activeSet.has(k) ? '#FFFFFF' : p.color,
-                          color: activeSet.has(k) ? '#0F172A' : '#FFFFFF',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          padding: '0px 6px',
+                          borderRadius: 6,
+                          border: '1.5px solid var(--ink)',
+                          background: activeSet.has(k) ? '#FFFDF7' : p.color,
+                          color: activeSet.has(k) ? '#4A3B32' : '#FFFDF7',
                         }}
                       >
                         {k}
@@ -409,7 +405,6 @@ export const GameView: React.FC<GameViewProps> = ({
           })}
         </div>
 
-        {/* Quick Emote Buttons */}
         <div className="emote-bar">
           {QUICK_EMOTES.map((em) => (
             <button
